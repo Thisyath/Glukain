@@ -123,12 +123,8 @@ export default function PremiumPage() {
     <div className="space-y-6">
       <PageHeading
         title="Premium"
-        subtitle="Pembayaran simulasi Midtrans Sandbox — bukan transaksi nyata."
+        subtitle="Pembayaran aman via Midtrans."
       />
-
-      <div className="rounded-control border border-warning-500/30 bg-warning-500/10 p-4 text-[13px] font-semibold text-warning-600">
-        Mode Simulasi / Sandbox — tidak ada uang sungguhan yang dipotong.
-      </div>
 
       {error && (
         <div role="alert" className="flex items-start gap-2.5 rounded-control bg-danger-100 p-4 text-[14px] text-danger-600">
