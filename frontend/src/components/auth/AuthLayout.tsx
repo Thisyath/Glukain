@@ -5,8 +5,8 @@ import BrandStory from './BrandStory';
 /** Footer kecil yang tampil di semua halaman auth (spec: bagian bawah FormArea). */
 export function AuthFooter() {
   return (
-    <p className="text-[13px] text-neutral-500">
-      Bantuan • Kebijakan Privasi • © 2026 Glukain
+    <p className="text-[12px] text-neutral-500">
+      © 2026 Glukain.
     </p>
   );
 }

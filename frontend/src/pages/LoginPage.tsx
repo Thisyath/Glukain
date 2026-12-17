@@ -14,15 +14,36 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [needsVerification, setNeedsVerification] = useState(false);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setIsLoading(true);
     setError('');
     setNeedsVerification(false);
+
+    let hasError = false;
+    if (!email.trim()) {
+      setEmailError('Kolom ini wajib diisi.');
+      hasError = true;
+    } else if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setEmailError('Format email tidak valid.');
+      hasError = true;
+    } else {
+      setEmailError('');
+    }
+    if (!password) {
+      setPasswordError('Kolom ini wajib diisi.');
+      hasError = true;
+    } else {
+      setPasswordError('');
+    }
+    if (hasError) return;
+
+    setIsLoading(true);
 
     try {
       await authApi.login({ email: email.trim(), password });
@@ -31,11 +52,14 @@ export default function LoginPage() {
       const code = err.response?.data?.error?.code;
       if (code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);
-        setError('Akun Anda belum terverifikasi. Buka tautan/kode verifikasi yang dikirim ke email.');
+        setError('Akun Anda belum terverifikasi. Buka tautan verifikasi yang dikirim ke email.');
+      } else if (!err.response) {
+        setError('Tidak ada koneksi internet atau server bermasalah. Coba lagi.');
+      } else if (err.code === 'ECONNABORTED') {
+        setError('Permintaan melebihi batas waktu. Coba lagi.');
       } else {
         setError(
-          err.response?.data?.error?.message ||
-            'Email atau password salah. Periksa kembali lalu coba lagi.'
+          err.response?.data?.error?.message || 'Email atau password salah.'
         );
       }
     } finally {
@@ -50,7 +74,7 @@ export default function LoginPage() {
         subtitle="Masuk untuk melanjutkan rutinitas sehat Anda."
       />
 
-      <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-6" noValidate autoComplete="off">
         {error && (
           <Notice tone="danger">
             {error}
@@ -72,8 +96,13 @@ export default function LoginPage() {
           label="Email"
           type="email"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          autoComplete="email"
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setEmailError('');
+            setError('');
+          }}
+          error={emailError}
+          autoComplete="off"
           placeholder="siti.rahmawati@email.com"
           required
         />
@@ -82,8 +111,13 @@ export default function LoginPage() {
           label="Password"
           toggleable
           value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          autoComplete="current-password"
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setPasswordError('');
+            setError('');
+          }}
+          error={passwordError}
+          autoComplete="off"
           required
         />
 
@@ -103,10 +137,6 @@ export default function LoginPage() {
           <Link to="/register" className="font-semibold text-primary-600 hover:underline">
             Daftar
           </Link>
-        </p>
-
-        <p className="text-[13px] leading-5 text-neutral-500">
-          Untuk keamanan, akun harus sudah terverifikasi. Jangan bagikan password kepada siapa pun.
         </p>
       </form>
 

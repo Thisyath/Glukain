@@ -7,13 +7,12 @@ import {
   ExtractionValues,
 } from '../api/documents';
 import InfoAlert from '../components/InfoAlert';
-import MedicalDisclaimer from '../components/MedicalDisclaimer';
 import PageHeading from '../components/PageHeading';
+import PageBreadcrumb from '../components/PageBreadcrumb';
 import Button from '../components/Button';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { Icon, type IconName } from '../components/icons';
 import {
-  fileTypeLabel,
-  formatBytes,
   formatDate,
   formatNumber,
   toDateInputValue,
@@ -102,9 +101,17 @@ export default function ConfirmExtractionPage() {
   const [values, setValues] = useState<FormState>(EMPTY_FORM);
   const [checkupDate, setCheckupDate] = useState('');
   const [filePreview, setFilePreview] = useState<DocumentFilePreview | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStart = useRef({ x: 0, y: 0 });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ConfirmResult | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [pendingTarget, setPendingTarget] = useState<string | null>(null);
+  const initialRef = useRef<{ values: FormState; checkupDate: string } | null>(null);
 
   const previewRef = useRef<DocumentFilePreview | null>(null);
 
@@ -118,22 +125,37 @@ export default function ConfirmExtractionPage() {
         setDoc(data);
 
         const extracted = data.extraction?.values;
-        if (extracted) {
-          setValues(
-            Object.fromEntries(
+        const serverValues = extracted
+          ? (Object.fromEntries(
               Object.entries(EMPTY_FORM).map(([key]) => [
                 key,
                 extracted[key as FieldKey] !== null && extracted[key as FieldKey] !== undefined
                   ? String(extracted[key as FieldKey])
                   : '',
               ])
-            ) as FormState
-          );
+            ) as FormState)
+          : EMPTY_FORM;
+        const serverCheckupDate = data.checkupDate
+          ? toDateInputValue(data.checkupDate)
+          : todayDateInputValue();
+
+        initialRef.current = { values: serverValues, checkupDate: serverCheckupDate };
+
+        let nextValues = serverValues;
+        let nextCheckupDate = serverCheckupDate;
+        try {
+          const draftRaw = sessionStorage.getItem(`confirm-draft-${documentId}`);
+          if (draftRaw) {
+            const draft = JSON.parse(draftRaw);
+            if (draft?.values) nextValues = draft.values;
+            if (draft?.checkupDate) nextCheckupDate = draft.checkupDate;
+          }
+        } catch {
+          /* abaikan draft rusak */
         }
 
-        setCheckupDate(
-          data.checkupDate ? toDateInputValue(data.checkupDate) : todayDateInputValue()
-        );
+        setValues(nextValues);
+        setCheckupDate(nextCheckupDate);
       } catch {
         setError('Gagal memuat dokumen.');
       }
@@ -166,13 +188,63 @@ export default function ConfirmExtractionPage() {
     };
   }, [documentId]);
 
-  const openSource = () => {
-    if (filePreview?.url) window.open(filePreview.url, '_blank', 'noopener');
+  const openPreview = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setPreviewOpen(true);
   };
+
+  const closePreview = () => {
+    setPreviewOpen(false);
+  };
+
+  const zoomIn = () => setZoom((value) => Math.min(4, value + 0.25));
+  const zoomOut = () => setZoom((value) => Math.max(0.5, value - 0.25));
+  const resetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const handlePointerDown = (event: any) => {
+    setIsDragging(true);
+    dragStart.current = { x: event.clientX - pan.x, y: event.clientY - pan.y };
+  };
+  const handlePointerMove = (event: any) => {
+    if (!isDragging) return;
+    setPan({ x: event.clientX - dragStart.current.x, y: event.clientY - dragStart.current.y });
+  };
+  const handlePointerUp = () => setIsDragging(false);
 
   const updateValue = (key: FieldKey, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));
   };
+
+  useEffect(() => {
+    if (!documentId || !initialRef.current) return;
+    try {
+      sessionStorage.setItem(
+        `confirm-draft-${documentId}`,
+        JSON.stringify({ values, checkupDate })
+      );
+    } catch {
+      /* abaikan */
+    }
+  }, [values, checkupDate, documentId]);
+
+  const isDirty =
+    !!initialRef.current &&
+    (JSON.stringify(values) !== JSON.stringify(initialRef.current.values) ||
+      checkupDate !== initialRef.current.checkupDate);
+
+  const requestNavigate = (target: string) => {
+    if (isDirty) {
+      setPendingTarget(target);
+      setConfirmLeave(true);
+    } else {
+      navigate(target);
+    }
+  };
+  const handleBack = () => requestNavigate('/upload');
 
   const handleConfirm = async () => {
     if (!documentId) return;
@@ -200,6 +272,7 @@ export default function ConfirmExtractionPage() {
         checkupDate || undefined
       );
       setResult(response as ConfirmResult);
+      sessionStorage.removeItem(`confirm-draft-${documentId}`);
       window.scrollTo({ top: 0 });
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Gagal menyimpan, coba lagi.');
@@ -240,54 +313,64 @@ export default function ConfirmExtractionPage() {
 
     return (
       <>
+        <PageBreadcrumb
+          backTo="/dashboard"
+          crumbs={[
+            { label: 'Beranda', to: '/dashboard' },
+            { label: 'Unggah', to: '/upload' },
+            { label: 'Konfirmasi Hasil', to: `/confirm/${documentId}` },
+            { label: 'Hasil Analisis' },
+          ]}
+          onNavigate={requestNavigate}
+        />
         <PageHeading
           title="Hasil analisis Anda"
-          subtitle={`${formatDate(checkupDate)} • Nilai telah Anda tinjau dan simpan`}
+          subtitle={`${formatDate(checkupDate)}. Nilai telah Anda tinjau dan simpan`}
         />
 
-        <p className="text-[13px] text-neutral-500">
-          Ambang fase usulan, menunggu validasi klinis.
-        </p>
-
         {result.alert && (
-          <div role="alert" className="rounded-control bg-danger-100 p-4 text-sm text-danger-600">
-            {result.alert.message}
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-control bg-danger-100 p-4 text-[14px] text-danger-600"
+          >
+            <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0" />
+            <span>{result.alert.message}</span>
           </div>
         )}
 
         <section className="card space-y-4">
-          <h2 className="text-lg font-semibold text-neutral-900">
-            Pemeriksaan berhasil dianalisis
-          </h2>
-
           <div className="flex items-center gap-3">
-            <Icon name="circle-check" size={32} className="shrink-0 text-success-600" />
-            <p className="text-base font-semibold text-neutral-900">
-              Nilai dikonfirmasi. Analisis selesai.
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-pill bg-success-100 text-success-600">
+              <Icon name="check" size={20} />
+            </span>
+            <div>
+              <h2 className="text-[17px] font-bold text-neutral-900">Analisis selesai</h2>
+              <p className="text-[13px] text-neutral-500">
+                Nilai yang Anda tinjau sudah disimpan.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-neutral-500/10 pt-4">
+            <span
+              className={`inline-flex items-center gap-2 rounded-pill px-3 py-2 text-[12px] font-semibold ${badge.className}`}
+            >
+              <Icon name={badge.icon} size={16} className="shrink-0" />
+              {result.phase.label}
+            </span>
+
+            <p className="text-[20px] font-bold leading-7 text-neutral-900">
+              {PHASE_HEADLINE[result.phase.code] ?? result.phase.label}
+            </p>
+
+            <p className="text-[14px] leading-6 text-neutral-500">
+              Gunakan hasil ini untuk memantau rutinitas dan sebagai bahan diskusi dengan dokter.
             </p>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-2 rounded-pill px-3 py-2 text-[13px] font-semibold ${badge.className}`}
-          >
-            <Icon name={badge.icon} size={18} className="shrink-0" />
-            {result.phase.label}
-          </span>
-
-          <p className="text-[22px] font-semibold leading-8 text-neutral-900">
-            {PHASE_HEADLINE[result.phase.code] ?? result.phase.label}
-          </p>
-
-          <p className="text-base leading-6 text-neutral-500">
-            Gunakan hasil ini untuk memantau rutinitas dan bahan diskusi dengan dokter. Fase
-            mengikuti aturan usulan, bukan diagnosis.
-          </p>
-
           {result.phase.reason.length > 0 && (
             <div className="space-y-2 border-t border-neutral-500/10 pt-4">
-              <p className="text-[13px] font-bold uppercase tracking-wide text-primary-600">
-                Alasan
-              </p>
+              <p className="text-[14px] font-semibold text-neutral-900">Alasan</p>
               <ul className="list-disc space-y-1 pl-5 text-base text-neutral-900">
                 {result.phase.reason.map((reason) => (
                   <li key={reason}>{reason}</li>
@@ -302,7 +385,7 @@ export default function ConfirmExtractionPage() {
             label="HbA1c"
             value={formatNumber(hba1c)}
             unit="%"
-            caption={`${formatDate(checkupDate)} • Data terkonfirmasi`}
+            caption={`${formatDate(checkupDate)}. Data terkonfirmasi`}
           />
           <MetricCard
             label="Gula darah puasa"
@@ -334,15 +417,14 @@ export default function ConfirmExtractionPage() {
           </section>
         )}
 
-        <MedicalDisclaimer>
-          Glukain tidak menggantikan dokter. Hasil ini mendukung pemantauan, bukan diagnosis atau
-          prediksi diabetes.
-        </MedicalDisclaimer>
-
-        <Button icon="arrow-right" onClick={() => navigate('/dashboard')}>
-          Lihat Rekomendasi
+        <Button icon="arrow-right" onClick={() => navigate('/recommendations')}>
+          Lihat rekomendasi
         </Button>
-        <Button variant="ghost" onClick={() => navigate('/upload')}>
+        <Button
+          variant="secondary"
+          onClick={() => navigate('/upload')}
+          className="!border-neutral-500/25 !bg-white hover:!border-primary-600 hover:!bg-white hover:!ring-2 hover:!ring-primary-600/30"
+        >
           Unggah dokumen lain
         </Button>
       </>
@@ -350,18 +432,22 @@ export default function ConfirmExtractionPage() {
   }
 
   // ---------- Konfirmasi & koreksi ----------
-  const canOpenSource = Boolean(filePreview?.url);
-
   return (
     <>
+      <PageBreadcrumb
+        backTo="/upload"
+        crumbs={[
+          { label: 'Beranda', to: '/dashboard' },
+          { label: 'Unggah', to: '/upload' },
+          { label: 'Konfirmasi Hasil' },
+        ]}
+        onBack={handleBack}
+        onNavigate={requestNavigate}
+      />
       <PageHeading
         title="Konfirmasi hasil ekstraksi"
         subtitle="Bandingkan nilai dengan dokumen asli. Perbaiki jika ada yang tidak sesuai sebelum analisis."
       />
-
-      <p className="text-[13px] text-neutral-500">
-        Ambang fase usulan, menunggu validasi klinis.
-      </p>
 
       <InfoAlert title="Belum ada klasifikasi final">
         Ini hasil bacaan dokumen, bukan hasil analisis. Nilai kosong boleh dibiarkan; bila tidak
@@ -369,24 +455,28 @@ export default function ConfirmExtractionPage() {
       </InfoAlert>
 
       {error && (
-        <div role="alert" className="rounded-control bg-danger-100 p-4 text-sm text-danger-600">
-          {error}
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-control bg-danger-100 p-4 text-[14px] text-danger-600"
+        >
+          <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,648px)]">
+      <div className="grid gap-6 lg:grid-cols-2">
         {/* Kolom kiri: dokumen sumber */}
         <section className="card space-y-4 self-start">
           <h2 className="text-lg font-semibold text-neutral-900">Dokumen sumber</h2>
 
           <div className="flex items-center justify-between">
-            <p className="text-[13px] text-neutral-500">Halaman 1 / 1</p>
+            <p className="text-[13px] text-neutral-500">Pratinjau dokumen</p>
             <button
               type="button"
-              onClick={openSource}
-              disabled={!canOpenSource}
-              title="Buka sumber"
-              aria-label="Buka sumber"
+              onClick={openPreview}
+              disabled={!filePreview}
+              title="Perbesar pratinjau"
+              aria-label="Perbesar pratinjau"
               className="text-neutral-500 transition-colors hover:text-primary-600 disabled:opacity-40"
             >
               <Icon name="zoom-in" size={20} />
@@ -395,49 +485,37 @@ export default function ConfirmExtractionPage() {
 
           {filePreview ? (
             filePreview.isImage ? (
-              <img
-                src={filePreview.url}
-                alt={`Dokumen sumber: ${doc.originalName}`}
-                className="w-full rounded-md border border-neutral-500/40 object-contain"
-                style={{ maxHeight: 638 }}
-              />
+              <div className="flex min-h-[420px] items-center justify-center overflow-hidden rounded-md border border-neutral-500/40 bg-surface-50 p-2">
+                <img
+                  src={filePreview.url}
+                  alt={`Dokumen sumber: ${doc.originalName}`}
+                  className="max-h-[70vh] w-full object-contain"
+                />
+              </div>
             ) : (
-              <div className="flex min-h-[360px] flex-col items-center justify-center gap-4 rounded-md border border-neutral-500/40 p-6 text-center">
-                <Icon name="file-text" size={48} className="text-neutral-500" />
-                <div className="space-y-1">
-                  <p className="text-base font-semibold text-neutral-900">{doc.originalName}</p>
-                  <p className="text-[13px] text-neutral-500">
-                    {fileTypeLabel(filePreview.mimeType)} • {formatBytes(doc.sizeBytes)}
-                  </p>
-                </div>
-                <p className="text-[13px] text-neutral-500">
-                  Pratinjau {fileTypeLabel(filePreview.mimeType)} tidak tampil di layar ini. Gunakan
-                  tombol di bawah untuk membukanya.
-                </p>
+              <div className="overflow-hidden rounded-md border border-neutral-500/40">
+                <iframe
+                  src={filePreview.url}
+                  title={doc.originalName}
+                  className="h-[70vh] w-full"
+                />
               </div>
             )
           ) : (
-            <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-md border border-neutral-500/40 p-6 text-center">
+            <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-md border border-neutral-500/40 p-6 text-center">
               <Icon name="file-text" size={32} className="text-neutral-500" />
               <p className="text-[13px] text-neutral-500">Memuat berkas dokumen…</p>
             </div>
           )}
 
-          <p className="text-[13px] text-neutral-500">
-            Pratinjau ini menampilkan berkas yang Anda unggah.
-          </p>
-
-          <Button variant="secondary" icon="maximize-2" onClick={openSource} disabled={!canOpenSource}>
-            Buka sumber lebih besar
+          <Button variant="secondary" icon="maximize-2" onClick={openPreview} disabled={!filePreview}>
+            Perbesar pratinjau
           </Button>
         </section>
 
         {/* Kolom kanan: nilai yang dapat diedit */}
         <div className="space-y-6">
           <section className="card space-y-4">
-            <p className="text-[13px] font-bold uppercase tracking-wide text-primary-600">
-              Dapat diedit
-            </p>
             <h2 className="text-lg font-semibold text-neutral-900">Nilai hasil pemeriksaan</h2>
 
             <div className="space-y-2">
@@ -468,7 +546,7 @@ export default function ConfirmExtractionPage() {
                   isLowConfidence(field.key) ? (
                     <div
                       key={field.key}
-                      className="space-y-3 rounded-control bg-warning-100 p-4 sm:col-span-2"
+                      className="space-y-3 rounded-control bg-warning-100 p-4"
                     >
                       <div className="flex items-center gap-2">
                         <Icon
@@ -494,11 +572,6 @@ export default function ConfirmExtractionPage() {
                       meta={field}
                       value={values[field.key]}
                       onChange={(value) => updateValue(field.key, value)}
-                      hint={
-                        values[field.key].trim() !== ''
-                          ? 'Terbaca dengan keyakinan tinggi'
-                          : undefined
-                      }
                     />
                   )
                 )}
@@ -514,11 +587,84 @@ export default function ConfirmExtractionPage() {
           <Button icon="check" onClick={handleConfirm} loading={isLoading}>
             Simpan &amp; Analisis
           </Button>
-          <Button variant="ghost" onClick={() => navigate('/upload')}>
+          <Button
+            variant="secondary"
+            onClick={() => navigate('/upload')}
+            className="!border-neutral-500/25 !bg-white hover:!border-primary-600 hover:!bg-white hover:!ring-2 hover:!ring-primary-600/30"
+          >
             Kembali ke dokumen
           </Button>
         </div>
       </div>
+
+      {previewOpen && filePreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="relative flex h-[85vh] w-full max-w-5xl flex-col rounded-card bg-white p-4">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="truncate text-[14px] font-semibold text-neutral-900">{doc.originalName}</p>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={zoomOut} className="grid h-9 w-9 place-items-center rounded-control border border-neutral-500/25 text-neutral-700 hover:border-primary-600 hover:text-primary-600" aria-label="Perkecil">
+                  -
+                </button>
+                <button type="button" onClick={zoomIn} className="grid h-9 w-9 place-items-center rounded-control border border-neutral-500/25 text-neutral-700 hover:border-primary-600 hover:text-primary-600" aria-label="Perbesar">
+                  +
+                </button>
+                <button type="button" onClick={resetZoom} className="rounded-control border border-neutral-500/25 px-3 py-1.5 text-[13px] font-semibold text-neutral-700 hover:border-primary-600 hover:text-primary-600">
+                  Reset
+                </button>
+                <button type="button" onClick={closePreview} className="grid h-9 w-9 place-items-center rounded-control border border-neutral-500/25 text-neutral-700 hover:border-danger-600/40 hover:text-danger-600" aria-label="Tutup">
+                  <Icon name="x" size={16} />
+                </button>
+              </div>
+            </div>
+            <div
+              className="relative flex-1 overflow-hidden rounded-control bg-surface-50"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerLeave={handlePointerUp}
+              onWheel={(event) => {
+                event.preventDefault();
+                if (event.deltaY < 0) zoomIn();
+                else zoomOut();
+              }}
+              style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+            >
+              {filePreview.isImage ? (
+                <img
+                  src={filePreview.url}
+                  alt={doc.originalName}
+                  draggable={false}
+                  className="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none"
+                  style={{
+                    transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                />
+              ) : (
+                <iframe src={filePreview.url} title={doc.originalName} className="h-full w-full" />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmLeave}
+        title="Perubahan belum disimpan"
+        message="Nilai yang Anda ubah belum disimpan. Yakin ingin meninggalkan halaman ini?"
+        confirmLabel="Tinggalkan"
+        danger
+        onConfirm={() => {
+          setConfirmLeave(false);
+          if (pendingTarget) navigate(pendingTarget);
+          setPendingTarget(null);
+        }}
+        onCancel={() => {
+          setConfirmLeave(false);
+          setPendingTarget(null);
+        }}
+      />
     </>
   );
 }

@@ -22,15 +22,6 @@ export const phaseThresholds = {
   },
 };
 
-export const foodRules = {
-  sugar: {
-    riskyThreshold: 15,    // gram per porsi
-  },
-  carbs: {
-    riskyThreshold: 45,    // gram per porsi
-  },
-};
-
 export const validationRanges = {
   hba1c: { min: 3, max: 20 },
   fastingGlucose: { min: 20, max: 800 },
@@ -42,13 +33,6 @@ export const validationRanges = {
   systolic: { min: 60, max: 260 },
   diastolic: { min: 30, max: 160 },
   weightKg: { min: 20, max: 300 },
-};
-
-export const rateLimits = {
-  login: { maxAttempts: 5, windowMinutes: 15 },
-  upload: { maxPerDay: 10 },
-  foodAnalysis: { maxPerDay: 10 },
-  chat: { maxPerDay: 30 },
 };
 
 export const phases = {

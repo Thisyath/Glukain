@@ -9,6 +9,12 @@ import { apiLimiter } from './middlewares/rateLimit';
 import authRoutes from './routes/auth.routes';
 import documentsRoutes from './routes/documents.routes';
 import dashboardRoutes from './routes/dashboard.routes';
+import medicationsRoutes from './routes/medications.routes';
+import foodRoutes from './routes/food.routes';
+import chatRoutes from './routes/chat.routes';
+import adminRoutes from './routes/admin.routes';
+import notificationsRoutes from './routes/notifications.routes';
+import paymentsRoutes from './routes/payments.routes';
 
 const app = express();
 
@@ -31,6 +37,12 @@ app.get('/health', (req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/documents', documentsRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/medications', medicationsRoutes);
+app.use('/api/v1/food', foodRoutes);
+app.use('/api/v1/chat', chatRoutes);
+app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/notifications', notificationsRoutes);
+app.use('/api/v1/payments', paymentsRoutes);
 app.use('/api/v1', dashboardRoutes); // /recommendations, /alerts, /history
 
 // Error handler

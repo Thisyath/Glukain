@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { generateAccessToken, generateRefreshToken, hashToken } from '../utils/jwt';
 import { addDays, addMinutes, isExpired } from '../utils/time';
 import { prisma } from '../lib/prisma';
+import { emailService } from './email.service';
 
 export interface AuthResponse {
   accessToken: string;
@@ -15,6 +16,7 @@ export interface AuthResponse {
     name: string;
     email: string;
     isPremium: boolean;
+    role: string;
   };
 }
 
@@ -27,7 +29,7 @@ export class AuthService {
   async register(name: string, email: string, password: string, consent: boolean): Promise<{ userId: string; message: string }> {
     const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (existing) {
-      throw Object.assign(new Error('Email sudah terdaftar'), { code: 'EMAIL_EXISTS', status: 409 });
+      throw Object.assign(new Error('Email sudah terdaftar. Silakan login.'), { code: 'EMAIL_EXISTS', status: 409 });
     }
 
     const passwordHash = await argon2.hash(password);
@@ -40,28 +42,45 @@ export class AuthService {
       },
     });
 
-    // Create verification token
-    const verificationToken = await this.createEmailToken(user.id, 'VERIFY', 15);
-
-    // In production: send email. For dev: log to console
-    console.log(`[DEV] Verification link: ${env.frontendOrigin}/verify-email?token=${verificationToken}`);
-
-    return { userId: user.id, message: 'Cek email Anda untuk verifikasi' };
-  }
-
-  async verifyEmail(token: string): Promise<void> {
-    const tokenHash = hashToken(token);
-    const emailToken = await prisma.emailToken.findUnique({
-      where: { tokenHash },
-      include: { user: true },
+    // Hapus token verifikasi lama yang belum dipakai.
+    await prisma.emailToken.updateMany({
+      where: { userId: user.id, type: 'VERIFY', usedAt: null },
+      data: { usedAt: new Date() },
     });
 
-    if (!emailToken || emailToken.usedAt || emailToken.type !== 'VERIFY') {
-      throw Object.assign(new Error('Token tidak valid atau sudah digunakan'), { code: 'INVALID_TOKEN', status: 400 });
+    const code = await this.createEmailToken(user.id, 'VERIFY', 10);
+
+    const mail = await emailService.sendVerification(user.email, user.name, code);
+    if (!mail.sent) console.log(`[DEV] Verification code: ${code}`);
+
+    return { userId: user.id, message: 'Kode verifikasi dikirim ke email' };
+  }
+
+  async verifyEmailCode(email: string, code: string, ip?: string, userAgent?: string): Promise<AuthResponse> {
+    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (!user) {
+      throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
     }
 
-    if (isExpired(emailToken.expiresAt)) {
-      throw Object.assign(new Error('Token kedaluwarsa'), { code: 'TOKEN_EXPIRED', status: 400 });
+    const emailToken = await prisma.emailToken.findFirst({
+      where: { userId: user.id, type: 'VERIFY', usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!emailToken) {
+      throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
+    }
+
+    if (emailToken.attempts >= 5) {
+      throw Object.assign(new Error('Terlalu banyak percobaan. Minta kode baru.'), { code: 'TOO_MANY_ATTEMPTS', status: 429 });
+    }
+
+    if (hashToken(code) !== emailToken.tokenHash) {
+      await prisma.emailToken.update({
+        where: { id: emailToken.id },
+        data: { attempts: emailToken.attempts + 1 },
+      });
+      throw Object.assign(new Error('Kode salah'), { code: 'INVALID_CODE', status: 400 });
     }
 
     await prisma.$transaction([
@@ -70,10 +89,21 @@ export class AuthService {
         data: { usedAt: new Date() },
       }),
       prisma.user.update({
-        where: { id: emailToken.userId },
+        where: { id: user.id },
         data: { emailVerifiedAt: new Date() },
       }),
     ]);
+
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        action: 'EMAIL_VERIFIED',
+        ip,
+        meta: { userAgent, autoLogin: true },
+      },
+    });
+
+    return this.createSession(user, ip, userAgent);
   }
 
   async login(email: string, password: string, ip?: string, userAgent?: string): Promise<AuthResponse> {
@@ -112,25 +142,36 @@ export class AuthService {
       data: { failedLoginCount: 0, lockedUntil: null },
     });
 
-    // Generate tokens
+    await prisma.auditLog.create({
+      data: { userId: user.id, action: 'LOGIN', ip, meta: { userAgent } },
+    });
+
+    return this.createSession(user, ip, userAgent);
+  }
+
+  /** Membuat sesi login: access token, refresh token (hash disimpan), status premium. */
+  private async createSession(
+    user: { id: string; name: string; email: string; role: string },
+    ip?: string,
+    userAgent?: string
+  ): Promise<AuthResponse> {
     const accessToken = generateAccessToken(user.id);
     const refreshToken = generateRefreshToken();
-    const refreshTTLDays = env.jwt.refreshTTLDays;
 
     await prisma.refreshToken.create({
       data: {
         userId: user.id,
         familyId: randomBytes(16).toString('hex'),
         tokenHash: hashToken(refreshToken),
-        expiresAt: addDays(new Date(), refreshTTLDays),
+        expiresAt: addDays(new Date(), env.jwt.refreshTTLDays),
         userAgent,
         ip,
       },
     });
 
-    // Audit log
-    await prisma.auditLog.create({
-      data: { userId: user.id, action: 'LOGIN', ip, meta: { userAgent } },
+    const activeSubscription = await prisma.subscription.findFirst({
+      where: { userId: user.id, status: 'ACTIVE', activeUntil: { gt: new Date() } },
+      select: { id: true },
     });
 
     return {
@@ -141,7 +182,8 @@ export class AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
-        isPremium: false, // TODO: check subscription
+        isPremium: Boolean(activeSubscription),
+        role: user.role,
       },
     };
   }
@@ -199,11 +241,16 @@ export class AuthService {
       return { message: 'Jika email terdaftar, tautan dikirim' };
     }
 
-    const resetToken = await this.createEmailToken(user.id, 'RESET', 30);
+    // Hapus kode reset lama yang belum dipakai.
+    await prisma.emailToken.updateMany({
+      where: { userId: user.id, type: 'RESET', usedAt: null },
+      data: { usedAt: new Date() },
+    });
 
-    // In production: send email via SMTP (nodemailer). For dev: log to console,
-    // karena SMTP_USER/SMTP_PASS masih kosong sehingga tautan tidak bisa dikirim.
-    console.log(`[DEV] Reset link: ${env.frontendOrigin}/reset-password?token=${resetToken}`);
+    const code = await this.createEmailToken(user.id, 'RESET', 10);
+
+    const mail = await emailService.sendPasswordReset(user.email, user.name, code);
+    if (!mail.sent) console.log(`[DEV] Reset code: ${code}`);
 
     return { message: 'Jika email terdaftar, tautan dikirim' };
   }
@@ -217,24 +264,75 @@ export class AuthService {
       return neutral;
     }
 
-    const verificationToken = await this.createEmailToken(user.id, 'VERIFY', 15);
-    console.log(`[DEV] Verification link: ${env.frontendOrigin}/verify-email?token=${verificationToken}`);
+    // Hapus kode verifikasi lama yang belum dipakai.
+    await prisma.emailToken.updateMany({
+      where: { userId: user.id, type: 'VERIFY', usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    const code = await this.createEmailToken(user.id, 'VERIFY', 10);
+
+    const mail = await emailService.sendVerification(user.email, user.name, code);
+    if (!mail.sent) console.log(`[DEV] Verification code: ${code}`);
 
     return neutral;
   }
 
-  async resetPassword(token: string, newPassword: string): Promise<void> {
-    const tokenHash = hashToken(token);
-    const emailToken = await prisma.emailToken.findUnique({
-      where: { tokenHash },
-    });
-
-    if (!emailToken || emailToken.usedAt || emailToken.type !== 'RESET') {
-      throw Object.assign(new Error('Token tidak valid'), { code: 'INVALID_TOKEN', status: 400 });
+  async verifyResetCode(email: string, code: string): Promise<{ message: string }> {
+    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (!user) {
+      throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
     }
 
-    if (isExpired(emailToken.expiresAt)) {
-      throw Object.assign(new Error('Token kedaluwarsa'), { code: 'TOKEN_EXPIRED', status: 400 });
+    const emailToken = await prisma.emailToken.findFirst({
+      where: { userId: user.id, type: 'RESET', usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!emailToken) {
+      throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
+    }
+
+    if (emailToken.attempts >= 5) {
+      throw Object.assign(new Error('Terlalu banyak percobaan. Minta kode baru.'), { code: 'TOO_MANY_ATTEMPTS', status: 429 });
+    }
+
+    if (hashToken(code) !== emailToken.tokenHash) {
+      await prisma.emailToken.update({
+        where: { id: emailToken.id },
+        data: { attempts: emailToken.attempts + 1 },
+      });
+      throw Object.assign(new Error('Kode salah'), { code: 'INVALID_CODE', status: 400 });
+    }
+
+    return { message: 'Kode valid' };
+  }
+
+  async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (!user) {
+      throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
+    }
+
+    const emailToken = await prisma.emailToken.findFirst({
+      where: { userId: user.id, type: 'RESET', usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!emailToken) {
+      throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
+    }
+
+    if (emailToken.attempts >= 5) {
+      throw Object.assign(new Error('Terlalu banyak percobaan. Minta kode baru.'), { code: 'TOO_MANY_ATTEMPTS', status: 429 });
+    }
+
+    if (hashToken(code) !== emailToken.tokenHash) {
+      await prisma.emailToken.update({
+        where: { id: emailToken.id },
+        data: { attempts: emailToken.attempts + 1 },
+      });
+      throw Object.assign(new Error('Kode salah'), { code: 'INVALID_CODE', status: 400 });
     }
 
     const passwordHash = await argon2.hash(newPassword);
@@ -245,20 +343,98 @@ export class AuthService {
         data: { usedAt: new Date() },
       }),
       prisma.user.update({
-        where: { id: emailToken.userId },
+        where: { id: user.id },
         data: { passwordHash },
       }),
-      // Revoke all refresh tokens
       prisma.refreshToken.updateMany({
-        where: { userId: emailToken.userId },
+        where: { userId: user.id },
         data: { revokedAt: new Date() },
       }),
     ]);
   }
 
-  private async createEmailToken(userId: string, type: 'VERIFY' | 'RESET', expiryMinutes: number): Promise<string> {
-    const token = randomBytes(32).toString('hex');
-    const tokenHash = hashToken(token);
+  async getProfile(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw Object.assign(new Error('Pengguna tidak ditemukan'), { code: 'NOT_FOUND', status: 404 });
+    }
+
+    const subscription = await prisma.subscription.findFirst({
+      where: { userId, status: 'ACTIVE', activeUntil: { gt: new Date() } },
+      orderBy: { activeUntil: 'desc' },
+    });
+
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      timezone: user.timezone,
+      emailVerifiedAt: user.emailVerifiedAt,
+      createdAt: user.createdAt,
+      isPremium: Boolean(subscription),
+      premiumUntil: subscription?.activeUntil ?? null,
+      role: user.role,
+    };
+  }
+
+  async deleteAccount(userId: string): Promise<void> {
+    await prisma.user.delete({ where: { id: userId } });
+  }
+
+  async updateProfile(userId: string, input: { name?: string; timezone?: string }) {
+    const data: { name?: string; timezone?: string } = {};
+    if (input.name !== undefined) data.name = input.name.trim();
+    if (input.timezone !== undefined) data.timezone = input.timezone;
+
+    if (Object.keys(data).length === 0) {
+      throw Object.assign(new Error('Tidak ada perubahan yang dikirim'), {
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      });
+    }
+
+    await prisma.user.update({ where: { id: userId }, data });
+    return this.getProfile(userId);
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw Object.assign(new Error('Pengguna tidak ditemukan'), { code: 'NOT_FOUND', status: 404 });
+    }
+
+    const valid = await argon2.verify(user.passwordHash, currentPassword);
+    if (!valid) {
+      throw Object.assign(new Error('Kata sandi saat ini salah'), {
+        code: 'INVALID_CREDENTIALS',
+        status: 401,
+      });
+    }
+
+    const sameAsOld = await argon2.verify(user.passwordHash, newPassword);
+    if (sameAsOld) {
+      throw Object.assign(new Error('Kata sandi baru harus berbeda dari yang lama'), {
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      });
+    }
+
+    const passwordHash = await argon2.hash(newPassword);
+
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+  }
+
+  async createEmailToken(userId: string, type: 'VERIFY' | 'RESET', expiryMinutes: number): Promise<string> {
+    const code = Math.floor(Math.random() * 1000000)
+      .toString()
+      .padStart(6, '0');
+    const tokenHash = hashToken(code);
 
     await prisma.emailToken.create({
       data: {
@@ -269,10 +445,9 @@ export class AuthService {
       },
     });
 
-    return token;
+    return code;
   }
 
-  // getLastToken is no longer needed - createEmailToken returns the token directly
 }
 
 export const authService = new AuthService();

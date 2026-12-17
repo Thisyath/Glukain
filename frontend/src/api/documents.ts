@@ -50,6 +50,11 @@ export interface DocumentFilePreview {
 }
 
 export const documentsApi = {
+  createManual: async (checkupDate?: string) => {
+    const { data: response } = await api.post('/documents/manual', { checkupDate });
+    return response.data;
+  },
+
   upload: async (file: File, checkupDate?: string) => {
     const formData = new FormData();
     formData.append('file', file);

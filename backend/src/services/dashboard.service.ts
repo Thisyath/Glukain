@@ -91,6 +91,9 @@ export class DashboardService {
         medicationName: log.schedule.medication.name,
         dose: log.schedule.medication.dose,
         scheduledFor: log.scheduledFor,
+        time: `${String(log.schedule.timeOfDay.getUTCHours()).padStart(2, '0')}:${String(
+          log.schedule.timeOfDay.getUTCMinutes()
+        ).padStart(2, '0')}`,
         status: log.status,
       })),
     };

@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '../api/auth';
 import AuthLayout, { AuthFooter } from '../components/auth/AuthLayout';
 import FormHeading from '../components/auth/FormHeading';
 import Notice from '../components/auth/Notice';
+import TextField from '../components/auth/TextField';
 import Button from '../components/Button';
-import { Icon } from '../components/icons';
 
-const RESEND_SECONDS = 45;
+const RESEND_SECONDS = 60;
 
 function maskEmail(email: string): string {
   const [local, domain] = email.split('@');
@@ -17,80 +17,68 @@ function maskEmail(email: string): string {
 
 export default function VerifyEmailPage() {
   const navigate = useNavigate();
-  const location = useLocation();
   const [searchParams] = useSearchParams();
 
-  const tokenFromUrl = searchParams.get('token') ?? '';
-  const emailFromUrl = searchParams.get('email') ?? '';
-  const emailFromState = (location.state as { email?: string } | null)?.email ?? '';
-  const email = emailFromUrl || emailFromState;
-
-  const [token, setToken] = useState(tokenFromUrl);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isResending, setIsResending] = useState(false);
-  const [message, setMessage] = useState('');
+  const emailFromQuery = searchParams.get('email') ?? '';
+  const [email, setEmail] = useState(emailFromQuery);
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
+  const [success, setSuccess] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [isResending, setIsResending] = useState(false);
 
-  const attempted = useRef(false);
-
-  const verify = useCallback(
-    async (value: string) => {
-      setIsLoading(true);
-      setError('');
-
-      try {
-        await authApi.verifyEmail(value);
-        setMessage('Email berhasil diverifikasi. Mengalihkan ke halaman masuk…');
-        setTimeout(() => navigate('/login', { replace: true }), 1500);
-      } catch (err: any) {
-        setError(
-          err.response?.data?.error?.message || 'Kode tidak valid atau sudah kedaluwarsa.'
-        );
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [navigate]
-  );
-
-  // Tautan pada email membuka /verify-email?token=… — verifikasi sekali saja
-  // (guard menahan pemanggilan ganda pada React StrictMode).
-  useEffect(() => {
-    if (tokenFromUrl && !attempted.current) {
-      attempted.current = true;
-      void verify(tokenFromUrl);
-    }
-  }, [tokenFromUrl, verify]);
-
-  // Hitung mundur tombol kirim ulang.
-  useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const timer = setInterval(() => setSecondsLeft((value) => Math.max(0, value - 1)), 1000);
-    return () => clearInterval(timer);
-  }, [secondsLeft]);
-
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleVerify = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!token.trim()) return;
-    void verify(token.trim());
-  };
+    setError('');
+    setSuccess('');
 
-  const handleResend = async () => {
-    if (!email) {
-      setError('Email tujuan tidak diketahui. Kembali ke halaman masuk dan coba lagi.');
+    if (!email.trim()) {
+      setError('Kolom ini wajib diisi.');
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(code)) {
+      setError('Kode harus 6 digit.');
       return;
     }
 
+    setIsLoading(true);
+    try {
+      await authApi.verifyEmail(email.trim(), code);
+      setSuccess('Email terverifikasi. Mengalihkan ke beranda…');
+      setTimeout(() => navigate('/dashboard', { replace: true }), 1200);
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || 'Kode tidak valid atau kedaluwarsa.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!email.trim()) {
+      setError('Masukkan email Anda terlebih dahulu.');
+      return;
+    }
+    if (secondsLeft > 0) return;
+
     setIsResending(true);
     setError('');
-
+    setSuccess('');
     try {
-      await authApi.resendVerification(email);
-      setMessage(`Tautan verifikasi baru dikirim ke ${maskEmail(email)}.`);
+      await authApi.resendVerification(email.trim());
+      setSuccess(`Kode baru dikirim ke ${maskEmail(email.trim())}.`);
       setSecondsLeft(RESEND_SECONDS);
-    } catch {
-      setError('Gagal mengirim ulang. Coba lagi beberapa saat lagi.');
+      const timer = setInterval(() => {
+        setSecondsLeft((value) => {
+          if (value <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return value - 1;
+        });
+      }, 1000);
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || 'Gagal mengirim ulang kode.');
     } finally {
       setIsResending(false);
     }
@@ -101,75 +89,59 @@ export default function VerifyEmailPage() {
   return (
     <AuthLayout>
       <FormHeading
-        title="Cek email Anda"
-        subtitle="Buka tautan verifikasi pada email Anda, atau tempel kodenya di bawah ini."
+        title="Verifikasi email"
+        subtitle="Masukkan kode 6 digit yang dikirim ke email Anda."
       />
 
-      <div className="space-y-6">
-        {message && <Notice tone="success">{message}</Notice>}
+      <form onSubmit={handleVerify} className="space-y-6" noValidate>
         {error && <Notice tone="danger">{error}</Notice>}
+        {success && <Notice tone="success">{success}</Notice>}
 
-        <Icon name="mail-check" size={48} className="text-primary-600" />
+        <TextField
+          label="Email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="off"
+          placeholder="siti.rahmawati@email.com"
+        />
 
-        {email && (
-          <p className="text-[13px] text-neutral-500">Alamat tujuan: {maskEmail(email)}</p>
-        )}
+        <TextField
+          label="Kode verifikasi"
+          value={code}
+          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+          autoComplete="one-time-code"
+          placeholder="123456"
+        />
 
-        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-          <div className="space-y-2">
-            <label htmlFor="token" className="block text-base font-semibold text-neutral-900">
-              Kode verifikasi
-            </label>
-            <input
-              id="token"
-              type="text"
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-              autoComplete="one-time-code"
-              className="min-h-[56px] w-full rounded-control border border-neutral-500/50 bg-white px-4 py-3 text-center text-base tracking-widest text-neutral-900 outline-none placeholder:text-neutral-500/50 focus:border-primary-600 focus:ring-2 focus:ring-primary-600/40"
-              placeholder="Tempel kode dari email"
-            />
-            <p className="text-[13px] leading-5 text-neutral-500">
-              Kode pada email berupa tautan panjang yang bisa Anda salin seluruhnya.
-            </p>
-          </div>
+        <p className="text-[13px] leading-5 text-neutral-500">
+          Kode berlaku 10 menit dan hanya bisa dipakai sekali. Periksa folder spam bila email belum terlihat.
+        </p>
 
-          <div className="rounded-control bg-surface-50 p-4">
-            <div className="flex items-center gap-2">
-              <Icon name="info" size={20} className="shrink-0 text-neutral-500" />
-              <p className="text-base font-semibold text-neutral-900">Berlaku selama 15 menit</p>
-            </div>
-            <p className="mt-2 text-base leading-6 text-neutral-900/80">
-              Kode hanya dapat digunakan satu kali. Jangan bagikan kode kepada siapa pun.
-            </p>
-          </div>
-
-          <Button type="submit" loading={isLoading} disabled={!token.trim()}>
-            Verifikasi email
-          </Button>
-        </form>
+        <Button type="submit" loading={isLoading}>
+          Verifikasi
+        </Button>
 
         <Button
-          variant="ghost"
+          type="button"
+          variant="secondary"
           onClick={handleResend}
           loading={isResending}
-          disabled={secondsLeft > 0 || !email}
-          className={secondsLeft > 0 || !email ? 'text-neutral-500' : ''}
+          disabled={secondsLeft > 0 || !email.trim()}
+          className={`!border-neutral-500/25 !bg-white hover:!border-primary-600 hover:!bg-white hover:!ring-2 hover:!ring-primary-600/30 ${
+            secondsLeft > 0 || !email.trim() ? 'text-neutral-500' : ''
+          }`}
         >
           {secondsLeft > 0 ? `Kirim ulang dalam ${countdown}` : 'Kirim ulang kode'}
         </Button>
 
-        <p className="text-[13px] leading-5 text-neutral-500">
-          Periksa folder spam. Setelah terverifikasi, Anda dapat masuk ke Glukain.
-        </p>
-
         <Link
-          to="/login"
+          to="/register"
           className="flex min-h-[48px] items-center justify-center rounded-control text-base font-semibold text-primary-600 transition-colors hover:bg-primary-600/5"
         >
-          Kembali ke masuk
+          Kembali untuk perbaiki email
         </Link>
-      </div>
+      </form>
 
       <AuthFooter />
     </AuthLayout>

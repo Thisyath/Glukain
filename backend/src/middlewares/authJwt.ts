@@ -1,15 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
+import { prisma } from '../lib/prisma';
 
 declare global {
   namespace Express {
     interface Request {
-      user?: { id: string; email: string };
+      user?: { id: string; email: string; role: string };
     }
   }
 }
 
-export function authJwt(req: Request, res: Response, next: NextFunction) {
+export async function authJwt(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -22,7 +23,16 @@ export function authJwt(req: Request, res: Response, next: NextFunction) {
 
   try {
     const payload = verifyAccessToken(token);
-    req.user = { id: payload.sub, email: '' };
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, email: true, role: true },
+    });
+    if (!user) {
+      return res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message: 'Token tidak valid' },
+      });
+    }
+    req.user = { id: user.id, email: user.email, role: user.role };
     next();
   } catch (error: any) {
     if (error.name === 'TokenExpiredError') {

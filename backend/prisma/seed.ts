@@ -1,4 +1,5 @@
-import { PrismaClient, Phase } from '@prisma/client';
+import { PrismaClient, Phase, UserRole } from '@prisma/client';
+import argon2 from 'argon2';
 
 const prisma = new PrismaClient();
 
@@ -45,6 +46,26 @@ async function main() {
   console.log('  - NEEDS_ATTENTION (Perlu Perhatian)');
   console.log('  - HIGH_RISK (Berisiko Tinggi)');
   console.log('  - UNDETERMINED (Belum Dapat Ditentukan)');
+
+  // Akun admin opsional: dibuat hanya jika ADMIN_EMAIL dan ADMIN_PASSWORD diisi.
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword) {
+    const passwordHash = await argon2.hash(adminPassword);
+    await prisma.user.upsert({
+      where: { email: adminEmail.toLowerCase() },
+      update: { role: UserRole.ADMIN, passwordHash, emailVerifiedAt: new Date() },
+      create: {
+        name: 'Admin Glukain',
+        email: adminEmail.toLowerCase(),
+        passwordHash,
+        role: UserRole.ADMIN,
+        consentAt: new Date(),
+        emailVerifiedAt: new Date(),
+      },
+    });
+    console.log(`Admin seeded: ${adminEmail}`);
+  }
 }
 
 main()

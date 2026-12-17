@@ -3,7 +3,7 @@ import { Icon } from '../icons';
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
-  /** Teks bantuan di bawah kolom (mis. "Kuat • Minimal 8 karakter"). */
+  /** Teks bantuan di bawah kolom (mis. "Minimal 8 karakter"). */
   hint?: ReactNode;
   /** Pesan galat; menggantikan `hint` saat ada. */
   error?: string;
@@ -21,6 +21,7 @@ export default function TextField({
   error,
   toggleable = false,
   type = 'text',
+  autoComplete = 'off',
   id,
   className = '',
   ...rest
@@ -36,25 +37,31 @@ export default function TextField({
       </label>
 
       <div
-        className={`flex min-h-[48px] items-center gap-2 rounded-control border bg-white px-4 ${
+        className={`relative min-h-[48px] rounded-control border bg-white ${
           error
             ? 'border-danger-600'
-            : 'border-neutral-500/50 focus-within:border-primary-600 focus-within:ring-2 focus-within:ring-primary-600/40'
+            : 'border-neutral-500/50 focus-within:border-primary-600'
         }`}
       >
         <input
           id={inputId}
           type={resolvedType}
+          autoComplete={autoComplete}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           aria-invalid={error ? true : undefined}
           {...rest}
-          className={`h-full w-full bg-transparent py-3 text-base text-neutral-900 outline-none placeholder:text-neutral-500/60 ${className}`}
+          className={`h-full w-full bg-transparent py-3 pl-4 text-base text-neutral-900 outline-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 placeholder:text-neutral-500/60 ${
+            toggleable ? 'pr-12' : 'pr-4'
+          } ${className}`}
         />
         {toggleable && (
           <button
             type="button"
             onClick={() => setVisible((value) => !value)}
             aria-label={visible ? 'Sembunyikan password' : 'Tampilkan password'}
-            className="shrink-0 text-neutral-500 transition-colors hover:text-neutral-900"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 transition-colors hover:text-neutral-900 focus:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
           >
             <Icon name={visible ? 'eye-off' : 'eye'} size={20} />
           </button>

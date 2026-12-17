@@ -28,6 +28,7 @@
     "multer": "^1.4.5-lts.1",
     "node-cron": "^3.0.3",
     "nodemailer": "^6.9.16",
+    "pdf-to-png-converter": "^4.3.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {

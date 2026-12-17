@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Icon, type IconName } from '../icons';
 import BrandMark from '../assets/BrandMark';
 
@@ -13,7 +14,7 @@ const BENEFITS: Array<{ icon: IconName; text: string }> = [
  */
 export default function BrandStory() {
   return (
-    <aside className="hidden w-[544px] shrink-0 flex-col justify-between gap-12 bg-primary-600 p-12 lg:flex">
+    <aside className="hidden w-[544px] shrink-0 flex-col justify-start gap-8 bg-primary-600 p-12 lg:flex">
       <div className="flex items-center gap-2">
         <BrandMark variant="light" />
         <span className="text-2xl font-extrabold tracking-tight text-white">glukain</span>
@@ -46,7 +47,15 @@ export default function BrandStory() {
         </ul>
       </div>
 
-      <p className="text-[13px] text-white/80">Glukain tidak menggantikan dokter.</p>
+      <div className="mt-auto pt-8">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-[13px] font-medium text-white/80 transition-colors hover:text-white"
+        >
+          <Icon name="chevron-left" size={16} />
+          Kembali ke landing page
+        </Link>
+      </div>
     </aside>
   );
 }

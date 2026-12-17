@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/auth';
 import AuthLayout, { AuthFooter } from '../components/auth/AuthLayout';
 import FormHeading from '../components/auth/FormHeading';
@@ -8,6 +8,7 @@ import TextField from '../components/auth/TextField';
 import Button from '../components/Button';
 
 export default function ForgotPasswordPage() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -19,18 +20,30 @@ export default function ForgotPasswordPage() {
     setMessage('');
     setError('');
 
+    if (!email.trim()) {
+      setEmailError('Kolom ini wajib diisi.');
+      return;
+    }
     if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setEmailError('Format email tidak valid');
+      setEmailError('Format email tidak valid.');
       return;
     }
     setEmailError('');
     setIsLoading(true);
 
     try {
-      const result = await authApi.forgotPassword(email.trim());
-      setMessage(result.message);
-    } catch {
-      setError('Terjadi kesalahan, coba lagi beberapa saat lagi.');
+      await authApi.forgotPassword(email.trim());
+      navigate(`/reset-password?email=${encodeURIComponent(email.trim())}`, {
+        state: { email: email.trim() },
+      });
+    } catch (err: any) {
+      if (!err.response) {
+        setError('Tidak ada koneksi internet atau server bermasalah. Coba lagi.');
+      } else if (err.code === 'ECONNABORTED') {
+        setError('Permintaan melebihi batas waktu. Coba lagi.');
+      } else {
+        setError('Terjadi kesalahan, coba lagi beberapa saat lagi.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -45,10 +58,7 @@ export default function ForgotPasswordPage() {
 
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
         {message && (
-          <Notice tone="success">
-            {message} Pada mode pengembangan (SMTP belum dikonfigurasi), tautan reset dicetak di
-            konsol server.
-          </Notice>
+          <Notice tone="success">{message}</Notice>
         )}
         {error && <Notice tone="danger">{error}</Notice>}
 
@@ -56,7 +66,10 @@ export default function ForgotPasswordPage() {
           label="Email"
           type="email"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setEmailError('');
+          }}
           error={emailError}
           autoComplete="email"
           placeholder="siti.rahmawati@email.com"

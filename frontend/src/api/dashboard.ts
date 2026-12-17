@@ -31,6 +31,7 @@ export interface DashboardData {
     medicationName: string;
     dose: string;
     scheduledFor: string;
+    time?: string;
     status: string;
   }>;
 }

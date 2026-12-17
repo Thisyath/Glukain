@@ -1,9 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { dashboardService } from '../services/dashboard.service';
 import { authJwt } from '../middlewares/authJwt';
+import { requirePatient } from '../middlewares/requirePatient';
 import { prisma } from '../lib/prisma';
 
 const router = Router();
+
+router.use(authJwt, requirePatient);
 
 router.get('/', authJwt, async (req: Request, res: Response) => {
   try {

@@ -9,10 +9,10 @@ import Button from '../components/Button';
 import { Icon } from '../components/icons';
 
 function strengthHint(password: string): string {
-  if (password.length === 0) return 'Minimal 8 karakter • huruf dan angka • disarankan 12+';
-  if (password.length >= 12) return 'Kuat • Disarankan minimal 12 karakter';
-  if (password.length >= 8) return 'Sedang • Disarankan minimal 12 karakter';
-  return 'Lemah • Minimal 8 karakter';
+  if (password.length === 0) return 'Minimal 8 karakter, ada huruf dan angka.';
+  if (password.length >= 12) return 'Kuat. Disarankan minimal 12 karakter.';
+  if (password.length >= 8) return 'Sedang. Disarankan minimal 12 karakter.';
+  return 'Lemah. Minimal 8 karakter.';
 }
 
 export default function RegisterPage() {
@@ -31,20 +31,38 @@ export default function RegisterPage() {
 
   const update = (key: keyof typeof form, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setServerError('');
   };
 
   const validate = () => {
     const next: Record<string, string> = {};
 
-    if (!form.name.trim()) next.name = 'Nama wajib diisi';
-    if (!/^\S+@\S+\.\S+$/.test(form.email)) next.email = 'Format email tidak valid';
-    if (form.password.length < 8) next.password = 'Password minimal 8 karakter';
-    else if (!/[a-zA-Z]/.test(form.password)) next.password = 'Password wajib mengandung huruf';
-    else if (!/[0-9]/.test(form.password)) next.password = 'Password wajib mengandung angka';
-    if (form.password !== form.confirmPassword) {
-      next.confirmPassword = 'Konfirmasi password tidak sama';
+    if (!form.name.trim()) next.name = 'Kolom ini wajib diisi.';
+    if (!form.email.trim()) next.email = 'Kolom ini wajib diisi.';
+    else if (!/^\S+@\S+\.\S+$/.test(form.email)) next.email = 'Format email tidak valid.';
+
+    const unmet: string[] = [];
+    if (!form.password) next.password = 'Kolom ini wajib diisi.';
+    else {
+      if (form.password.length < 8) unmet.push('minimal 8 karakter');
+      if (!/[a-zA-Z]/.test(form.password)) unmet.push('mengandung huruf');
+      if (!/[0-9]/.test(form.password)) unmet.push('mengandung angka');
+      if (unmet.length > 0) {
+        next.password = `Syarat yang belum terpenuhi: ${unmet.join(', ')}.`;
+      }
     }
-    if (!consent) next.consent = 'Anda harus menyetujui kebijakan privasi';
+
+    if (!form.confirmPassword) next.confirmPassword = 'Kolom ini wajib diisi.';
+    else if (form.password !== form.confirmPassword) {
+      next.confirmPassword = 'Konfirmasi password tidak sama.';
+    }
+    if (!consent) next.consent = 'Kolom ini wajib diisi.';
 
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -68,7 +86,13 @@ export default function RegisterPage() {
         state: { email: form.email.trim() },
       });
     } catch (err: any) {
-      setServerError(err.response?.data?.error?.message || 'Pendaftaran gagal, coba lagi.');
+      if (!err.response) {
+        setServerError('Tidak ada koneksi internet atau server bermasalah. Coba lagi.');
+      } else if (err.code === 'ECONNABORTED') {
+        setServerError('Permintaan melebihi batas waktu. Coba lagi.');
+      } else {
+        setServerError(err.response?.data?.error?.message || 'Pendaftaran gagal, coba lagi.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -81,7 +105,7 @@ export default function RegisterPage() {
         subtitle="Buat akun untuk memantau kondisi Anda. Khusus pasien yang telah didiagnosis diabetes."
       />
 
-      <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-6" noValidate autoComplete="off">
         {serverError && <Notice tone="danger">{serverError}</Notice>}
 
         <TextField
@@ -89,7 +113,7 @@ export default function RegisterPage() {
           value={form.name}
           onChange={(event) => update('name', event.target.value)}
           error={errors.name}
-          autoComplete="name"
+          autoComplete="off"
           placeholder="Siti Rahmawati"
         />
 
@@ -99,7 +123,7 @@ export default function RegisterPage() {
           value={form.email}
           onChange={(event) => update('email', event.target.value)}
           error={errors.email}
-          autoComplete="email"
+          autoComplete="off"
           placeholder="siti.rahmawati@email.com"
         />
 
@@ -110,15 +134,8 @@ export default function RegisterPage() {
           onChange={(event) => update('password', event.target.value)}
           error={errors.password}
           hint={strengthHint(form.password)}
-          autoComplete="new-password"
+          autoComplete="off"
         />
-
-        <div className="flex items-center gap-2">
-          <Icon name="circle-check" size={20} className="shrink-0 text-neutral-500" />
-          <p className="text-[13px] leading-5 text-neutral-500">
-            Minimal 8 karakter • Ada huruf dan angka • Bukan password umum
-          </p>
-        </div>
 
         <TextField
           label="Konfirmasi password"
@@ -126,7 +143,7 @@ export default function RegisterPage() {
           value={form.confirmPassword}
           onChange={(event) => update('confirmPassword', event.target.value)}
           error={errors.confirmPassword}
-          autoComplete="new-password"
+          autoComplete="off"
         />
 
         <div className="space-y-2">
@@ -136,7 +153,15 @@ export default function RegisterPage() {
               role="checkbox"
               aria-checked={consent}
               aria-label="Setujui kebijakan privasi"
-              onClick={() => setConsent((value) => !value)}
+              onClick={() => {
+                setConsent((value) => !value);
+                setErrors((current) => {
+                  if (!current.consent) return current;
+                  const next = { ...current };
+                  delete next.consent;
+                  return next;
+                });
+              }}
               className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-sm border transition-colors ${
                 consent
                   ? 'border-primary-600 bg-primary-600 text-white'
@@ -147,7 +172,15 @@ export default function RegisterPage() {
             </button>
             <button
               type="button"
-              onClick={() => setConsent((value) => !value)}
+              onClick={() => {
+                setConsent((value) => !value);
+                setErrors((current) => {
+                  if (!current.consent) return current;
+                  const next = { ...current };
+                  delete next.consent;
+                  return next;
+                });
+              }}
               className="text-left text-base leading-6 text-neutral-900"
             >
               Saya menyetujui Kebijakan Privasi dan pemrosesan data medis untuk layanan Glukain.

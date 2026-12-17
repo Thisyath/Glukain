@@ -6,10 +6,13 @@ import { z } from 'zod';
 import { extractionService, extractionValuesSchema } from '../services/extraction.service';
 import { classificationService } from '../services/classification.service';
 import { authJwt } from '../middlewares/authJwt';
+import { requirePatient } from '../middlewares/requirePatient';
 import { validate } from '../middlewares/validate';
 import { prisma } from '../lib/prisma';
 
 const router = Router();
+
+router.use(authJwt, requirePatient);
 
 // Multer config
 const storage = multer.diskStorage({
@@ -57,6 +60,19 @@ router.post('/', authJwt, upload.single('file'), async (req: Request, res: Respo
     const checkupDate = req.body.checkupDate ? new Date(req.body.checkupDate) : undefined;
     const result = await extractionService.uploadDocument(req.user!.id, req.file, checkupDate);
     res.status(202).json({ data: result });
+  } catch (error: any) {
+    res.status(error.status || 500).json({
+      error: { code: error.code || 'INTERNAL_ERROR', message: error.message },
+    });
+  }
+});
+
+// Input manual (tanpa unggah dokumen)
+router.post('/manual', authJwt, async (req: Request, res: Response) => {
+  try {
+    const checkupDate = req.body?.checkupDate ? new Date(req.body.checkupDate) : undefined;
+    const result = await extractionService.createManualDocument(req.user!.id, checkupDate);
+    res.status(201).json({ data: result });
   } catch (error: any) {
     res.status(error.status || 500).json({
       error: { code: error.code || 'INTERNAL_ERROR', message: error.message },

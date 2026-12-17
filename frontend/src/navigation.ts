@@ -14,7 +14,13 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/medications', label: 'Obat', icon: 'pill' },
   { to: '/food', label: 'Cek Makanan', icon: 'scan-line' },
   { to: '/chat', label: 'Chatbot', icon: 'messages-square' },
+  { to: '/notifications', label: 'Notifikasi', icon: 'bell' },
   { to: '/profile', label: 'Profil', icon: 'user-round' },
+];
+
+export const ADMIN_NAV_ITEMS: NavItem[] = [
+  { to: '/admin/users', label: 'Kelola Akun', icon: 'user-round' },
+  { to: '/admin/logs', label: 'Log & Ekstraksi', icon: 'file-text' },
 ];
 
 /** Item yang tampil pada bottom navigation (mobile) — maksimal 5. */
@@ -32,7 +38,9 @@ const BREADCRUMBS: Array<[string, string]> = [
   ['/food', 'Cek Makanan'],
   ['/chat', 'Chatbot'],
   ['/profile', 'Profil'],
-  ['/recommendations', 'Beranda'],
+  ['/notifications', 'Notifikasi'],
+  ['/admin', 'Admin'],
+  ['/recommendations', 'Rekomendasi'],
 ];
 
 /** Label remah ("Ruang kesehatan Anda / …") berdasarkan path aktif. */

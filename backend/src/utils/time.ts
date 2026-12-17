@@ -2,19 +2,6 @@
  * Waktu disimpan UTC, ditampilkan sesuai zona waktu pasien.
  */
 
-export function toUTC(date: Date | string): Date {
-  if (date instanceof Date) return date;
-  return new Date(date);
-}
-
-export function formatForTimezone(date: Date, timezone: string): string {
-  return date.toLocaleString('id-ID', { timeZone: timezone });
-}
-
-export function nowUTC(): Date {
-  return new Date();
-}
-
 export function addDays(date: Date, days: number): Date {
   const d = new Date(date);
   d.setDate(d.getDate() + days);

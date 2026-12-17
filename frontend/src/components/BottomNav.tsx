@@ -1,18 +1,25 @@
 import { NavLink } from 'react-router-dom';
-import { MOBILE_NAV_ITEMS } from '../navigation';
+import { MOBILE_NAV_ITEMS, ADMIN_NAV_ITEMS } from '../navigation';
+import { useCurrentUser } from '../hooks/useCurrentUser';
 import { Icon } from './icons';
 
 export default function BottomNav() {
+  const user = useCurrentUser();
+  const isAdmin = user?.role === 'ADMIN';
+  const items = isAdmin ? ADMIN_NAV_ITEMS : MOBILE_NAV_ITEMS;
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-neutral-500/10 bg-white lg:hidden">
-      <div className="mx-auto flex max-w-[1056px] justify-around py-2">
-        {MOBILE_NAV_ITEMS.map((item) => (
+    <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-neutral-500/10 bg-white/95 backdrop-blur lg:hidden">
+      <div className="flex items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)] pt-2">
+        {items.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-1 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                isActive ? 'text-primary-600' : 'text-neutral-500'
+              `flex min-w-[60px] flex-col items-center gap-1 rounded-control px-2 py-1.5 text-[13px] font-bold transition-colors ${
+                isActive
+                  ? 'bg-primary-600/10 font-semibold text-primary-600'
+                  : 'font-medium text-neutral-500'
               }`
             }
           >

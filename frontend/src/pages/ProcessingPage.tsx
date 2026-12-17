@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { documentsApi, Document } from '../api/documents';
 import InfoAlert from '../components/InfoAlert';
 import PageHeading from '../components/PageHeading';
+import PageBreadcrumb from '../components/PageBreadcrumb';
 import Button from '../components/Button';
 import { Icon } from '../components/icons';
 import { fileTypeLabel, formatBytes, formatDateTime } from '../lib/format';
@@ -36,7 +37,6 @@ export default function ProcessingPage() {
         const data = await documentsApi.get(documentId);
         setDoc(data);
 
-        // Ekstraksi selesai → lanjut ke layar konfirmasi.
         if (data.status === 'EXTRACTED' || data.status === 'CONFIRMED') {
           stopPolling();
           setTimeout(() => navigate(`/confirm/${documentId}`), 400);
@@ -60,7 +60,6 @@ export default function ProcessingPage() {
     try {
       await documentsApi.retry(documentId);
       setDoc((current) => (current ? { ...current, status: 'PROCESSING' } : current));
-      // Pastikan tidak ada interval ganda, lalu jalankan polling lagi.
       stopPolling();
       intervalRef.current = setInterval(async () => {
         const data = await documentsApi.get(documentId);
@@ -81,15 +80,16 @@ export default function ProcessingPage() {
 
   if (!doc) {
     return (
-      <>
+      <div className="space-y-6">
+        <PageBreadcrumb backTo="/upload" crumbs={[{ label: 'Beranda', to: '/dashboard' }, { label: 'Unggah', to: '/upload' }, { label: 'Pemrosesan Dokumen' }]} />
         <PageHeading
           title="Dokumen sedang dibaca"
-          subtitle="Kami sedang mengekstrak angka, belum menentukan fase kondisi Anda."
+          subtitle="Kami sedang mengekstrak angka dari dokumen Anda."
         />
         <div className="grid place-items-center py-20">
-          <Icon name="loader-circle" size={32} className="animate-spin text-primary-600" />
+          <Icon name="loader-circle" size={28} className="animate-spin text-primary-600" />
         </div>
-      </>
+      </div>
     );
   }
 
@@ -98,118 +98,124 @@ export default function ProcessingPage() {
 
   if (isFailed || isUnrecognized) {
     return (
-      <>
+      <div className="space-y-6">
+        <PageBreadcrumb backTo="/upload" crumbs={[{ label: 'Beranda', to: '/dashboard' }, { label: 'Unggah', to: '/upload' }, { label: 'Pemrosesan Dokumen' }]} />
         <PageHeading
           title={isFailed ? 'Dokumen gagal dibaca' : 'Dokumen tidak dikenali'}
           subtitle={
             isFailed
-              ? 'Terjadi kendala saat membaca dokumen. Anda dapat mencoba lagi atau mengunggah ulang.'
-              : 'Tidak ada nilai medis yang terbaca dari dokumen ini. Coba foto yang lebih jelas.'
+              ? 'Terjadi kendala saat membaca dokumen. Coba lagi atau unggah ulang.'
+              : 'Tidak ada nilai medis yang terbaca. Coba foto yang lebih jelas.'
           }
         />
 
-        <section className="card space-y-4">
-          <div className="flex items-center gap-4 border-b border-neutral-500/10 pb-4">
+        <section className="card space-y-5">
+          <div className="flex items-center gap-3 border-b border-neutral-500/10 pb-4">
             <span
-              className={`grid h-12 w-12 shrink-0 place-items-center rounded-control ${
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-control ${
                 isFailed ? 'bg-danger-100 text-danger-600' : 'bg-warning-100 text-neutral-900'
               }`}
             >
-              <Icon name={isFailed ? 'triangle-alert' : 'focus'} size={24} />
+              <Icon name={isFailed ? 'triangle-alert' : 'focus'} size={22} />
             </span>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="truncate text-base font-semibold text-neutral-900">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14px] font-semibold text-neutral-900">
                 {doc.originalName}
               </p>
-              <p className="text-[13px] text-neutral-500">
-                {fileTypeLabel(doc.mimeType)} • {formatBytes(doc.sizeBytes)} •{' '}
+              <p className="text-[12px] text-neutral-500">
+                {fileTypeLabel(doc.mimeType)}, {formatBytes(doc.sizeBytes)}, diunggah{' '}
                 {formatDateTime(doc.uploadedAt)}
               </p>
             </div>
           </div>
 
-          <p className="text-base text-neutral-900">
+          <p className="text-[14px] leading-6 text-neutral-500">
             {isFailed
               ? doc.errorMessage || 'Ekstraksi gagal. Pastikan berkas tidak rusak lalu coba lagi.'
               : 'Pastikan seluruh halaman terlihat, tidak buram, dan nama pemeriksaan beserta satuannya tidak terpotong.'}
           </p>
 
-          <Button icon="refresh-cw" onClick={handleRetry} loading={isRetrying}>
-            Coba lagi
-          </Button>
-          <Button variant="ghost" onClick={() => navigate('/upload')}>
-            Unggah ulang
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button icon="refresh-cw" onClick={handleRetry} loading={isRetrying} fullWidth={false}>
+              Coba lagi
+            </Button>
+            <Button variant="secondary" onClick={() => navigate('/upload')} fullWidth={false}>
+              Unggah ulang
+            </Button>
+          </div>
         </section>
 
         <InfoAlert title="Konfirmasi Anda selalu lebih dahulu">
-          Kami tidak pernah menganalisis fase kondisi Anda tanpa persetujuan Anda di layar
-          Konfirmasi Hasil Ekstraksi.
+          Fase kondisi Anda tidak dianalisis tanpa persetujuan Anda di layar konfirmasi nilai.
         </InfoAlert>
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeading
         title="Dokumen sedang dibaca"
-        subtitle="Kami sedang mengekstrak angka, belum menentukan fase kondisi Anda."
+        subtitle="Kami sedang mengekstrak angka. Ini biasanya kurang dari 10 detik."
       />
 
-      <section className="card space-y-4">
-        <h2 className="text-lg font-semibold text-neutral-900">Menyiapkan hasil untuk Anda</h2>
-
-        <div className="flex items-center gap-4 border-y border-neutral-500/10 py-2">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-control bg-surface-50 text-neutral-500">
-            <Icon name="file-text" size={24} />
+      <section className="card space-y-5">
+        <div className="flex items-center gap-3 rounded-control bg-surface-50 p-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-white text-neutral-500">
+            <Icon name="file-text" size={20} />
           </span>
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="truncate text-base font-semibold text-neutral-900">{doc.originalName}</p>
-            <p className="text-[13px] text-neutral-500">
-              {formatBytes(doc.sizeBytes)} • Diunggah {formatDateTime(doc.uploadedAt)}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-semibold text-neutral-900">
+              {doc.originalName}
             </p>
-          </div>
-          <Icon name="chevron-right" size={20} className="shrink-0 text-neutral-500" />
-        </div>
-
-        <div className="flex items-center gap-4 rounded-control bg-surface-50 p-4">
-          <Icon name="loader-circle" size={32} className="shrink-0 animate-spin text-primary-600" />
-          <div className="space-y-0.5">
-            <p className="text-base font-semibold text-neutral-900">Membaca angka pada dokumen…</p>
-            <p className="text-[13px] text-neutral-500">
-              Target proses kurang dari 10 detik; waktu dapat bervariasi.
+            <p className="text-[12px] text-neutral-500">
+              {formatBytes(doc.sizeBytes)}, diunggah {formatDateTime(doc.uploadedAt)}
             </p>
           </div>
         </div>
 
-        <ol className="space-y-6 pt-2">
+        <div className="flex items-center gap-3">
+          <Icon name="loader-circle" size={22} className="shrink-0 animate-spin text-primary-600" />
+          <p className="text-[14px] font-semibold text-neutral-900">
+            Membaca angka pada dokumen…
+          </p>
+        </div>
+
+        <div className="h-1.5 w-full overflow-hidden rounded-pill bg-surface-50">
+          <div className="h-full w-1/2 animate-pulse rounded-pill bg-primary-600/70" />
+        </div>
+
+        <ol className="space-y-4 pt-1">
           {STEPS.map((step, index) => {
             const isDone = index === 0;
             const isActive = index === 1;
 
             return (
-              <li key={step.title} className="flex items-center gap-4">
+              <li key={step.title} className="flex items-center gap-3">
                 <span
-                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-pill text-base font-bold ${
+                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-pill text-[12px] font-bold ${
                     isDone || isActive
                       ? 'bg-primary-600 text-white'
                       : 'bg-surface-50 text-neutral-500'
                   }`}
                 >
                   {isDone ? (
-                    <Icon name="check" size={20} />
+                    <Icon name="check" size={16} />
                   ) : isActive ? (
-                    <Icon name="loader-circle" size={20} className="animate-spin" />
+                    <Icon name="loader-circle" size={16} className="animate-spin" />
                   ) : (
                     index + 1
                   )}
                 </span>
-                <span className="space-y-0.5">
-                  <span className="block text-base font-semibold text-neutral-900">
+                <span className="min-w-0">
+                  <span
+                    className={`block text-[14px] font-semibold ${
+                      isDone || isActive ? 'text-neutral-900' : 'text-neutral-500'
+                    }`}
+                  >
                     {step.title}
                   </span>
-                  <span className="block text-[13px] text-neutral-500">{step.description}</span>
+                  <span className="block text-[12px] text-neutral-500">{step.description}</span>
                 </span>
               </li>
             );
@@ -218,18 +224,13 @@ export default function ProcessingPage() {
       </section>
 
       <InfoAlert title="Konfirmasi Anda selalu lebih dahulu">
-        Setelah pembacaan selesai, Anda akan memeriksa angka di layar Konfirmasi Hasil Ekstraksi.
-        Menganalisis kondisi dan menyusun rekomendasi final dilakukan hanya setelah Simpan &amp;
-        Analisis.
+        Setelah pembacaan selesai, Anda akan memeriksa angka di layar konfirmasi. Analisis kondisi
+        dan rekomendasi hanya dibuat setelah Anda menekan Simpan &amp; Analisis.
       </InfoAlert>
 
       <Button variant="secondary" onClick={() => navigate('/dashboard')}>
         Kembali ke beranda
       </Button>
-
-      <p className="text-[13px] text-neutral-500">
-        Ini visualisasi proses statis. Status siap tinjau akan muncul di Pusat Notifikasi.
-      </p>
-    </>
+    </div>
   );
 }

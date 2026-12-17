@@ -6,16 +6,18 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   databaseUrl: process.env.DATABASE_URL || '',
   jwt: {
-    accessSecret: process.env.JWT_ACCESS_SECRET || 'dev-secret-key-32chars-minimum-required',
+    accessSecret: process.env.JWT_ACCESS_SECRET || '',
     accessTTL: parseInt(process.env.JWT_ACCESS_TTL || '900'),
     refreshTTLDays: parseInt(process.env.REFRESH_TTL_DAYS || '7'),
   },
   frontendOrigin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
-  // OPSIONAL — belum dipakai. Selama kosong, ekstraksi dokumen memakai mode mock
-  // (lihat extraction.service.ts). Isi saat API AI sudah tersedia.
+  // Kunci API Google Gemini untuk OCR dokumen lab, cek makanan, dan chatbot.
+  // Wajib diisi agar ekstraksi dokumen berjalan (tanpa key, dokumen gagal dibaca).
   ai: {
+    provider: process.env.AI_PROVIDER || 'gemini',
     apiKey: process.env.AI_API_KEY || '',
     model: process.env.AI_MODEL || 'gemini-1.5-flash',
+    baseUrl: process.env.AI_BASE_URL || '',
   },
   smtp: {
     host: process.env.SMTP_HOST || 'smtp.gmail.com',

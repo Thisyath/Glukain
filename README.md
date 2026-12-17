@@ -19,7 +19,7 @@ Tujuan Glukain adalah membantu pasien memahami tren kondisinya sendiri dan mendo
 - **Glukain bukan pengganti saran dokter** dan bukan alat diagnosis. Sistem tidak menegakkan diagnosis dan tidak meresepkan obat.
 - Fase kondisi ditentukan oleh **aturan berbasis ambang batas (rule-based)**, bukan model prediktif. Sistem ini juga tidak memprediksi risiko diabetes.
 - Ambang batas yang dipakai adalah usulan awal dan masih perlu divalidasi dengan sumber medis.
-- Saat ini pembacaan dokumen (OCR) berjalan dalam **mode mock** dengan hasil contoh yang tetap, sampai API AI tersedia.
+- Pembacaan dokumen (OCR) memakai **Groq** (`AI_API_KEY`, provider OpenAI-compatible, model bawaan `qwen/qwen3.8-27b`). Tanpa kunci, unggahan dokumen akan gagal dibaca. Mendukung berkas JPG, PNG, dan PDF (PDF dikonversi ke gambar sebelum dibaca).
 
 ---
 
@@ -36,7 +36,7 @@ Tujuan Glukain adalah membantu pasien memahami tren kondisinya sendiri dan mendo
 | Autentikasi | JWT, Argon2id |
 | Keamanan | Helmet, CORS, express-rate-limit |
 | Email | Nodemailer |
-| OCR / AI | Gemini API (rencana) |
+| OCR / AI | Groq (via `AI_API_KEY`, OpenAI-compatible) |
 | Unggahan berkas | Multer |
 
 ---
@@ -99,7 +99,6 @@ Glukain/
 │   │   │   ├── Button.tsx
 │   │   │   ├── InfoAlert.tsx
 │   │   │   ├── Layout.tsx
-│   │   │   ├── MedicalDisclaimer.tsx
 │   │   │   ├── NavigationSidebar.tsx
 │   │   │   ├── PageHeading.tsx
 │   │   │   ├── WebHeader.tsx
@@ -107,13 +106,18 @@ Glukain/
 │   │   ├── lib/
 │   │   │   └── format.ts
 │   │   ├── pages/
-│   │   │   ├── ComingSoonPage.tsx
+│   │   │   ├── ChatbotPage.tsx
 │   │   │   ├── ConfirmExtractionPage.tsx
 │   │   │   ├── DashboardPage.tsx
+│   │   │   ├── FoodScanPage.tsx
 │   │   │   ├── ForgotPasswordPage.tsx
+│   │   │   ├── HistoryPage.tsx
 │   │   │   ├── LandingPage.tsx
 │   │   │   ├── LoginPage.tsx
+│   │   │   ├── MedicationsPage.tsx
 │   │   │   ├── ProcessingPage.tsx
+│   │   │   ├── ProfilePage.tsx
+│   │   │   ├── RecommendationsPage.tsx
 │   │   │   ├── RegisterPage.tsx
 │   │   │   ├── ResetPasswordPage.tsx
 │   │   │   ├── UploadDocumentPage.tsx
@@ -166,7 +170,7 @@ Pengguna hanya bisa mengakses datanya sendiri. Percobaan membuka data milik akun
 | Method | Path | Auth | Keterangan |
 |---|---|---|---|
 | `POST` | `/register` | — | Daftar akun baru |
-| `POST` | `/verify-email` | — | Verifikasi email dengan token |
+| `POST` | `/verify-email` | — | Verifikasi lewat tautan email, lalu langsung login (mengembalikan access token + cookie refresh) |
 | `POST` | `/resend-verification` | — | Kirim ulang tautan verifikasi |
 | `POST` | `/login` | — | Masuk, mengembalikan access token + cookie refresh |
 | `POST` | `/refresh` | Cookie | Perpanjang access token |
@@ -227,12 +231,11 @@ Ada dua cara menjalankan Glukain: **tanpa Docker** (Node.js + MySQL lokal) atau 
 | Docker Desktop | ❌ tidak perlu | ✅ perlu |
 | Git | ✅ | ✅ |
 
-Karena proyek masih dalam pengembangan, dua hal sengaja berperilaku "sementara":
+Karena proyek masih dalam pengembangan, satu hal sengaja berperilaku "sementara":
 
-- **Email belum dikirim.** Tautan verifikasi dan reset password dicetak di **terminal backend** (tanpa Docker) atau **log container** (Docker), bukan dikirim lewat email.
-- **Pembacaan dokumen (OCR) masih mock.** Apa pun berkas yang diunggah, hasilnya selalu nilai contoh yang sama. Ini disengaja agar proyek bisa dijalankan **tanpa API key dan tanpa biaya**.
+- **Email belum dikirim.** Tautan verifikasi dan reset password dicetak di **terminal backend** (tanpa Docker) atau **log container** (Docker), bukan dikirim lewat email. Isi `SMTP_USER` dan `SMTP_PASS` agar benar-benar terkirim.
 
-Keduanya dijelaskan lebih lanjut di [Catatan mode pengembangan](#catatan-mode-pengembangan).
+Pembacaan dokumen (OCR) memakai **Google Gemini**; isi `AI_API_KEY` di `backend/.env` agar berjalan. Tanpa kunci, unggahan dokumen akan gagal dibaca (lihat [Catatan mode pengembangan](#catatan-mode-pengembangan)).
 
 ## Opsi 1 — Tanpa Docker
 
@@ -280,6 +283,8 @@ JWT_ACCESS_SECRET="ganti-dengan-string-acak-minimal-32-karakter"
 ```
 
 > Ganti `root` dan `password` sesuai kredensial MySQL Anda. Kunci lain boleh dibiarkan kosong karena kode sudah punya nilai bawaan untuk pengembangan. **Pengecualiannya `DATABASE_URL`** — tanpa ini server tidak bisa hidup.
+>
+> Untuk memakai **OCR dokumen sungguhan** (Groq), isi juga `AI_API_KEY`. Tanpa key ini, unggahan dokumen akan gagal dibaca (cek makanan dan chatbot juga nonaktif).
 
 Lalu buat tabel dan data awal:
 
@@ -287,12 +292,14 @@ Lalu buat tabel dan data awal:
 npm run prisma:generate   # membuat klien Prisma
 npm run prisma:migrate    # membuat/memperbarui tabel di database
 npm run prisma:seed       # mengisi 4 aturan rekomendasi (wajib, sekali saja)
+# Opsional: buat akun admin dengan ADMIN_EMAIL dan ADMIN_PASSWORD
+# ADMIN_EMAIL=admin@contoh.com ADMIN_PASSWORD=... npm run prisma:seed
 npm run dev               # server jalan di http://localhost:3001
 ```
 
 Cek cepat: buka `http://localhost:3001/health`, harusnya muncul `{"status":"ok","db":"up",...}`.
 
-**Perhatikan terminal backend** saat menguji verifikasi email nanti — tautan verifikasi muncul di sana.
+Isi `SMTP_USER` dan `SMTP_PASS` agar email verifikasi benar-benar terkirim. Bila kosong, tautan verifikasi muncul di terminal backend.
 
 ### 4. Jalankan frontend
 
@@ -310,12 +317,12 @@ Frontend otomatis meneruskan permintaan `/api` ke `http://localhost:3001` (lihat
 
 1. Buka `http://localhost:5173` — tampil landing page.
 2. Klik **Daftar**, isi formulir, lalu setujui persetujuan.
-3. Buka **terminal backend**, salin tautan `[DEV] Verification link: …` ke browser → muncul "Email berhasil diverifikasi".
+3. Buka **terminal backend**, salin **kode** `[DEV] Verification code: …`, lalu masukkan di halaman verifikasi → muncul "Email berhasil diverifikasi".
 4. **Masuk** dengan email dan password tadi.
 5. **Beranda** menampilkan keadaan kosong ("belum ada laporan kesehatan") — ini benar untuk akun baru.
 6. Buka **Unggah**, pilih berkas JPG/PNG/PDF (maks. 10 MB), isi tanggal pemeriksaan bila perlu.
 7. Halaman proses berjalan ± 3 detik, lalu berpindah ke halaman konfirmasi.
-8. Di halaman konfirmasi: periksa nilai hasil bacaan — **sistolik ditandai keyakinan rendah (0,55)** — dan ubah satu nilai untuk memperlihatkan bahwa pasien bisa mengoreksi.
+8. Di halaman konfirmasi: periksa nilai hasil bacaan (nilai ekstraksi dari Gemini, beserta tingkat keyakinan per field) — dan ubah satu nilai untuk memperlihatkan bahwa pasien bisa mengoreksi.
 9. Klik **Konfirmasi** → muncul fase beserta rekomendasi diet, aktivitas, dan catatan obat.
 10. Kembali ke **Beranda** → fase terbaru, grafik, dan ringkasan nilai sudah terisi.
 11. Opsional: peragakan **Lupa password** — tautan `[DEV] Reset link: …` muncul di terminal.
@@ -405,12 +412,12 @@ Tanpa langkah ini, fase tetap terdeteksi tetapi **rekomendasi akan kosong**.
 
 1. Buka `http://localhost:8080` — tampil landing page.
 2. Klik **Daftar**, isi formulir, lalu setujui persetujuan.
-3. Lihat log backend untuk tautan verifikasi:
+3. Buka tautan verifikasi di email. Bila SMTP belum diisi, ambil tautannya dari log backend:
    ```bash
    docker compose logs -f backend
    ```
-   Cari baris `[DEV] Verification link: http://localhost:8080/verify-email?token=…`, lalu buka tautannya.
-4. **Masuk** dengan email dan password tadi.
+   Cari baris `[DEV] Verification code: …`.
+4. Setelah tautan diklik, akun aktif dan Anda **langsung masuk** ke beranda. Tidak perlu login ulang.
 5. Buka **Unggah**, unggah JPG/PNG/PDF (maks. 10 MB).
 6. Tunggu ±3 detik → periksa/koreksi nilai → **Konfirmasi**.
 7. Kembali ke **Beranda** → fase, grafik, dan ringkasan sudah terisi.
@@ -439,16 +446,16 @@ Tanpa langkah ini, fase tetap terdeteksi tetapi **rekomendasi akan kosong**.
 
 | Hal | Perilaku saat ini | Cara menggantinya |
 |---|---|---|
-| Verifikasi & reset email | Tautan dicetak di terminal backend (tanpa Docker) atau di log container `docker compose logs backend` (Docker) | Isi `SMTP_USER`/`SMTP_PASS`, lalu pakai `nodemailer` di `auth.service.ts` |
-| Pembacaan dokumen (OCR) | Nilai contoh tetap (HbA1c 8,2% / gula puasa 156 mg/dL) | Isi `AI_API_KEY`, ganti `simulateExtraction()` di `extraction.service.ts` |
-| Fitur Riwayat, Obat, Cek Makanan, Chatbot, Profil | Menu tampil, isi masih halaman "Segera hadir" | — |
+| Verifikasi & reset email | Dikirim lewat SMTP bila `SMTP_USER`/`SMTP_PASS` diisi. Bila kosong, tautan dicetak di terminal backend atau log container | Isi `SMTP_USER` dan `SMTP_PASS` (Gmail App Password) |
+| Pembacaan dokumen (OCR) | Memakai Groq (`AI_API_KEY`). Tanpa kunci, unggahan dokumen gagal dibaca | Isi `AI_API_KEY` (model bawaan `qwen/qwen3.8-27b`) |
+| Cek Makanan & Chatbot | Butuh `AI_API_KEY`. Tanpa kunci: cek makanan menjawab 503, chatbot memakai jawaban FAQ bawaan | Isi `AI_API_KEY` |
 
 Batasan yang perlu diingat saat mencoba berulang:
 
 | Batas | Angka | Sifat |
 |---|---|---|
 | Kuota unggah | 10 dokumen/hari/akun | Tersimpan di database — restart server tidak mengembalikannya |
-| Batas endpoint autentikasi | 20 percobaan/15 menit/IP | Di memori — hilang saat server di-restart |
+| Batas endpoint autentikasi | 60 percobaan/15 menit/IP (nonaktif di mode pengembangan) | Di memori — hilang saat server di-restart |
 | Kunci akun | 5 salah password → terkunci 15 menit | Tersimpan di database |
 
 Untuk demo berulang, gunakan **akun berbeda** tiap sesi latihan, atau bersihkan data dokumen hari itu di database.
