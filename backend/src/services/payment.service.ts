@@ -2,6 +2,23 @@ import { prisma } from '../lib/prisma';
 import { env } from '../config/env';
 import crypto from 'crypto';
 
+// Peringatan bila mode (sandbox/production) tidak cocok dengan format kunci Midtrans.
+if (env.midtrans.serverKey || env.midtrans.clientKey) {
+  const serverSandbox = env.midtrans.serverKey.startsWith('SB-');
+  const clientSandbox = env.midtrans.clientKey.startsWith('SB-');
+  if (serverSandbox !== clientSandbox || serverSandbox !== !env.midtrans.isProduction) {
+    console.warn(
+      '[PAYMENT] Kunci Midtrans tidak konsisten: serverKey sandbox=' +
+        serverSandbox +
+        ', clientKey sandbox=' +
+        clientSandbox +
+        ', isProduction=' +
+        env.midtrans.isProduction +
+        '. Pastikan kedua kunci dari mode yang sama.'
+    );
+  }
+}
+
 const SNAP_BASE = env.midtrans.isProduction
   ? 'https://app.midtrans.com/snap/v1'
   : 'https://app.sandbox.midtrans.com/snap/v1';

@@ -114,54 +114,83 @@ export default function ConfirmExtractionPage() {
   const initialRef = useRef<{ values: FormState; checkupDate: string } | null>(null);
 
   const previewRef = useRef<DocumentFilePreview | null>(null);
+  const initializedRef = useRef(false);
 
-  // Muat dokumen + nilai hasil ekstraksi.
+  // Muat dokumen + nilai hasil ekstraksi. Polling bila ekstraksi belum selesai.
   useEffect(() => {
     if (!documentId) return;
+    let cancelled = false;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
     const fetchDocument = async () => {
       try {
         const data = await documentsApi.get(documentId);
+        if (cancelled) return;
         setDoc(data);
 
-        const extracted = data.extraction?.values;
-        const serverValues = extracted
-          ? (Object.fromEntries(
-              Object.entries(EMPTY_FORM).map(([key]) => [
-                key,
-                extracted[key as FieldKey] !== null && extracted[key as FieldKey] !== undefined
-                  ? String(extracted[key as FieldKey])
-                  : '',
-              ])
-            ) as FormState)
-          : EMPTY_FORM;
-        const serverCheckupDate = data.checkupDate
-          ? toDateInputValue(data.checkupDate)
-          : todayDateInputValue();
+        // Isi nilai hanya sekali, saat ekstraksi pertama kali tersedia.
+        if (!initializedRef.current && data.extraction) {
+          const extracted = data.extraction.values;
+          const serverValues = extracted
+            ? (Object.fromEntries(
+                Object.entries(EMPTY_FORM).map(([key]) => [
+                  key,
+                  extracted[key as FieldKey] !== null && extracted[key as FieldKey] !== undefined
+                    ? String(extracted[key as FieldKey])
+                    : '',
+                ])
+              ) as FormState)
+            : EMPTY_FORM;
+          const serverCheckupDate = data.checkupDate
+            ? toDateInputValue(data.checkupDate)
+            : todayDateInputValue();
 
-        initialRef.current = { values: serverValues, checkupDate: serverCheckupDate };
+          initialRef.current = { values: serverValues, checkupDate: serverCheckupDate };
 
-        let nextValues = serverValues;
-        let nextCheckupDate = serverCheckupDate;
-        try {
-          const draftRaw = sessionStorage.getItem(`confirm-draft-${documentId}`);
-          if (draftRaw) {
-            const draft = JSON.parse(draftRaw);
-            if (draft?.values) nextValues = draft.values;
-            if (draft?.checkupDate) nextCheckupDate = draft.checkupDate;
+          let nextValues = serverValues;
+          let nextCheckupDate = serverCheckupDate;
+          try {
+            const draftRaw = sessionStorage.getItem(`confirm-draft-${documentId}`);
+            if (draftRaw) {
+              const draft = JSON.parse(draftRaw);
+              const hasContent =
+                draft?.values &&
+                Object.values(draft.values).some((v: any) => String(v ?? '').trim() !== '');
+              if (hasContent) {
+                nextValues = draft.values;
+                if (draft?.checkupDate) nextCheckupDate = draft.checkupDate;
+              }
+            }
+          } catch {
+            /* abaikan draft rusak */
           }
-        } catch {
-          /* abaikan draft rusak */
+
+          setValues(nextValues);
+          setCheckupDate(nextCheckupDate);
+          initializedRef.current = true;
         }
 
-        setValues(nextValues);
-        setCheckupDate(nextCheckupDate);
+        // Hentikan polling bila sudah bukan PROCESSING.
+        if (data.status !== 'PROCESSING' && interval) {
+          clearInterval(interval);
+          interval = null;
+        }
       } catch {
         setError('Gagal memuat dokumen.');
+        if (interval) {
+          clearInterval(interval);
+          interval = null;
+        }
       }
     };
 
     void fetchDocument();
+    interval = setInterval(fetchDocument, 2000);
+
+    return () => {
+      cancelled = true;
+      if (interval) clearInterval(interval);
+    };
   }, [documentId]);
 
   // Pratinjau dokumen sumber (berkas milik pengguna, diambil sebagai blob).
@@ -246,6 +275,21 @@ export default function ConfirmExtractionPage() {
   };
   const handleBack = () => requestNavigate('/upload');
 
+  const handleRetryExtraction = async () => {
+    if (!documentId) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      await documentsApi.retry(documentId);
+      sessionStorage.removeItem(`confirm-draft-${documentId}`);
+      navigate(`/processing/${documentId}`);
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || 'Gagal memulai ulang ekstraksi.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleConfirm = async () => {
     if (!documentId) return;
 
@@ -282,6 +326,7 @@ export default function ConfirmExtractionPage() {
   };
 
   const confidence = doc?.extraction?.confidence ?? {};
+  const hasExtractedValues = Object.values(values).some((v) => String(v).trim() !== '');
   const confidenceOf = (key: FieldKey): number | undefined => {
     const value = (confidence as Record<string, number>)[key];
     return typeof value === 'number' ? value : undefined;
@@ -431,6 +476,55 @@ export default function ConfirmExtractionPage() {
     );
   }
 
+  // ---------- Ekstraksi belum tersedia ----------
+  if (!doc.extraction) {
+    const isProcessing = doc.status === 'PROCESSING';
+    return (
+      <>
+        <PageBreadcrumb
+          backTo="/upload"
+          crumbs={[
+            { label: 'Beranda', to: '/dashboard' },
+            { label: 'Unggah', to: '/upload' },
+            { label: 'Konfirmasi Hasil' },
+          ]}
+          onBack={handleBack}
+          onNavigate={requestNavigate}
+        />
+        <PageHeading
+          title="Konfirmasi hasil ekstraksi"
+          subtitle="Bandingkan nilai dengan dokumen asli."
+        />
+        <section className="card space-y-4">
+          {isProcessing ? (
+            <div className="flex items-center gap-3">
+              <Icon name="loader-circle" size={22} className="animate-spin text-primary-600" />
+              <p className="text-[14px] font-semibold text-neutral-900">
+                Dokumen sedang dibaca. Mohon tunggu…
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="text-[14px] leading-6 text-neutral-500">
+                {doc.status === 'FAILED'
+                  ? doc.errorMessage || 'Ekstraksi gagal. Coba lagi atau unggah ulang.'
+                  : 'Tidak ada nilai medis yang berhasil dibaca dari dokumen. Pastikan dokumen jelas dan coba lagi.'}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button icon="refresh-cw" onClick={handleRetryExtraction} loading={isLoading} fullWidth={false}>
+                  Coba lagi
+                </Button>
+                <Button variant="secondary" onClick={() => navigate('/upload')} fullWidth={false}>
+                  Unggah ulang
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
+      </>
+    );
+  }
+
   // ---------- Konfirmasi & koreksi ----------
   return (
     <>
@@ -517,6 +611,20 @@ export default function ConfirmExtractionPage() {
         <div className="space-y-6">
           <section className="card space-y-4">
             <h2 className="text-lg font-semibold text-neutral-900">Nilai hasil pemeriksaan</h2>
+
+            {!hasExtractedValues && (
+              <div role="status" className="flex items-start gap-2.5 rounded-control bg-warning-100 p-4 text-[14px] text-neutral-900">
+                <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0" />
+                <div className="space-y-2">
+                  <span>OCR tidak menemukan nilai medis. Periksa dokumen sumber atau coba lagi.</span>
+                  <div>
+                    <Button variant="secondary" onClick={handleRetryExtraction} loading={isLoading} fullWidth={false}>
+                      Coba lagi
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <label
