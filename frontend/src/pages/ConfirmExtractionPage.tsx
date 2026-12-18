@@ -114,11 +114,14 @@ export default function ConfirmExtractionPage() {
   const initialRef = useRef<{ values: FormState; checkupDate: string } | null>(null);
 
   const previewRef = useRef<DocumentFilePreview | null>(null);
-  const initializedRef = useRef(false);
+  const populatedRef = useRef(false);
+  const userEditedRef = useRef(false);
 
   // Muat dokumen + nilai hasil ekstraksi. Polling bila ekstraksi belum selesai.
   useEffect(() => {
     if (!documentId) return;
+    populatedRef.current = false;
+    userEditedRef.current = false;
     let cancelled = false;
     let interval: ReturnType<typeof setInterval> | null = null;
 
@@ -128,8 +131,8 @@ export default function ConfirmExtractionPage() {
         if (cancelled) return;
         setDoc(data);
 
-        // Isi nilai hanya sekali, saat ekstraksi pertama kali tersedia.
-        if (!initializedRef.current && data.extraction) {
+        // Isi nilai dari server selama pengguna belum mengedit manual.
+        if (data.extraction && !userEditedRef.current) {
           const extracted = data.extraction.values;
           const serverValues = extracted
             ? (Object.fromEntries(
@@ -145,29 +148,33 @@ export default function ConfirmExtractionPage() {
             ? toDateInputValue(data.checkupDate)
             : todayDateInputValue();
 
-          initialRef.current = { values: serverValues, checkupDate: serverCheckupDate };
+          if (!initialRef.current) {
+            initialRef.current = { values: serverValues, checkupDate: serverCheckupDate };
+          }
 
           let nextValues = serverValues;
           let nextCheckupDate = serverCheckupDate;
-          try {
-            const draftRaw = sessionStorage.getItem(`confirm-draft-${documentId}`);
-            if (draftRaw) {
-              const draft = JSON.parse(draftRaw);
-              const hasContent =
-                draft?.values &&
-                Object.values(draft.values).some((v: any) => String(v ?? '').trim() !== '');
-              if (hasContent) {
-                nextValues = draft.values;
-                if (draft?.checkupDate) nextCheckupDate = draft.checkupDate;
+          if (!populatedRef.current) {
+            try {
+              const draftRaw = sessionStorage.getItem(`confirm-draft-${documentId}`);
+              if (draftRaw) {
+                const draft = JSON.parse(draftRaw);
+                const hasContent =
+                  draft?.values &&
+                  Object.values(draft.values).some((v: any) => String(v ?? '').trim() !== '');
+                if (hasContent) {
+                  nextValues = draft.values;
+                  if (draft?.checkupDate) nextCheckupDate = draft.checkupDate;
+                }
               }
+            } catch {
+              /* abaikan draft rusak */
             }
-          } catch {
-            /* abaikan draft rusak */
+            populatedRef.current = true;
           }
 
           setValues(nextValues);
           setCheckupDate(nextCheckupDate);
-          initializedRef.current = true;
         }
 
         // Hentikan polling bila sudah bukan PROCESSING.
@@ -245,6 +252,7 @@ export default function ConfirmExtractionPage() {
   const handlePointerUp = () => setIsDragging(false);
 
   const updateValue = (key: FieldKey, value: string) => {
+    userEditedRef.current = true;
     setValues((current) => ({ ...current, [key]: value }));
   };
 
