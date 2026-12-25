@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { authService } from '../services/auth.service';
 import { validate } from '../middlewares/validate';
 import { authLimiter } from '../middlewares/rateLimit';
@@ -9,11 +10,15 @@ const router = Router();
 
 const REFRESH_COOKIE = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: env.nodeEnv === 'production',
   sameSite: 'strict' as const,
-  maxAge: 7 * 24 * 60 * 60 * 1000,
+  maxAge: env.jwt.refreshTTLDays * 24 * 60 * 60 * 1000,
   path: '/api/v1/auth',
 };
+
+const emailCodePattern = new RegExp(`^[0-9]{${env.auth.emailCodeLength}}$`);
+const emailCodeMessage = `Kode harus ${env.auth.emailCodeLength} digit`;
+const passwordMinMessage = `Password minimal ${env.auth.passwordMinLength} karakter`;
 
 // Schemas
 const registerSchema = z.object({
@@ -22,7 +27,7 @@ const registerSchema = z.object({
   password: z
     .string()
     .min(1, 'Kolom ini wajib diisi')
-    .min(8, 'Password minimal 8 karakter')
+    .min(env.auth.passwordMinLength, passwordMinMessage)
     .regex(/[a-zA-Z]/, 'Password wajib mengandung huruf')
     .regex(/[0-9]/, 'Password wajib mengandung angka'),
   confirmPassword: z.string().min(1, 'Kolom ini wajib diisi'),
@@ -39,12 +44,12 @@ const loginSchema = z.object({
 
 const verifyEmailSchema = z.object({
   email: z.string().min(1, 'Kolom ini wajib diisi').email('Format email tidak valid'),
-  code: z.string().regex(/^[0-9]{6}$/, 'Kode harus 6 digit'),
+  code: z.string().regex(emailCodePattern, emailCodeMessage),
 });
 
 const verifyResetCodeSchema = z.object({
   email: z.string().min(1, 'Kolom ini wajib diisi').email('Format email tidak valid'),
-  code: z.string().regex(/^[0-9]{6}$/, 'Kode harus 6 digit'),
+  code: z.string().regex(emailCodePattern, emailCodeMessage),
 });
 
 const forgotPasswordSchema = z.object({
@@ -53,11 +58,11 @@ const forgotPasswordSchema = z.object({
 
 const resetPasswordSchema = z.object({
   email: z.string().min(1, 'Kolom ini wajib diisi').email('Format email tidak valid'),
-  code: z.string().regex(/^[0-9]{6}$/, 'Kode harus 6 digit'),
+  code: z.string().regex(emailCodePattern, emailCodeMessage),
   newPassword: z
     .string()
     .min(1, 'Kolom ini wajib diisi')
-    .min(8, 'Password minimal 8 karakter')
+    .min(env.auth.passwordMinLength, passwordMinMessage)
     .regex(/[a-zA-Z]/, 'Password wajib mengandung huruf')
     .regex(/[0-9]/, 'Password wajib mengandung angka'),
 });
@@ -204,7 +209,7 @@ const changePasswordSchema = z
     currentPassword: z.string().min(1, 'Kata sandi saat ini wajib diisi'),
     newPassword: z
       .string()
-      .min(8, 'Kata sandi minimal 8 karakter')
+      .min(env.auth.passwordMinLength, `Kata sandi minimal ${env.auth.passwordMinLength} karakter`)
       .regex(/[a-zA-Z]/, 'Kata sandi wajib mengandung huruf')
       .regex(/[0-9]/, 'Kata sandi wajib mengandung angka'),
   })

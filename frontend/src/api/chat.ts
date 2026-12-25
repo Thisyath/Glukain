@@ -1,4 +1,5 @@
 import api from './client';
+import { appConfig } from '../config';
 
 export interface ChatMessage {
   id: string;
@@ -32,7 +33,7 @@ export const chatApi = {
     const { data: response } = await api.post(
       '/chat/messages',
       { content, conversationId },
-      { timeout: 45000 }
+      { timeout: appConfig.chatTimeoutMs }
     );
     return response.data;
   },

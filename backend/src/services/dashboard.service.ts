@@ -1,4 +1,5 @@
 import { phases, PhaseCode } from '../config/thresholds';
+import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
 
 export class DashboardService {
@@ -14,12 +15,12 @@ export class DashboardService {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Get chart data (last 6 months)
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+    // Get chart data (beberapa bulan terakhir sesuai DASHBOARD_CHART_MONTHS)
+    const chartStart = new Date();
+    chartStart.setMonth(chartStart.getMonth() - env.dashboard.chartMonths);
 
     const phaseRecords = await prisma.phaseRecord.findMany({
-      where: { userId, determinedAt: { gte: sixMonthsAgo } },
+      where: { userId, determinedAt: { gte: chartStart } },
       orderBy: { determinedAt: 'asc' },
       include: { extraction: { include: { document: true } } },
     });

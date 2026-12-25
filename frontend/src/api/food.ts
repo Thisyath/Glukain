@@ -1,4 +1,5 @@
 import api from './client';
+import { appConfig } from '../config';
 
 export type FoodVerdict = 'SAFE' | 'RISKY' | 'UNRECOGNIZED';
 
@@ -19,7 +20,7 @@ export const foodApi = {
 
     const { data: response } = await api.post('/food/analyses', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 60000,
+      timeout: appConfig.foodAnalysisTimeoutMs,
     });
     return response.data;
   },

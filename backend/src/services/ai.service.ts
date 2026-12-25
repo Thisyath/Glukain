@@ -19,8 +19,6 @@ interface GenerateOptions {
   timeoutMs?: number;
 }
 
-const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-
 export class AiService {
   get enabled(): boolean {
     return Boolean(env.ai.apiKey);
@@ -39,11 +37,11 @@ export class AiService {
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 25000);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? env.ai.timeoutMs);
 
     try {
       const response = await fetch(
-        `${ENDPOINT}/${encodeURIComponent(env.ai.model)}:generateContent?key=${encodeURIComponent(
+        `${env.ai.geminiBaseUrl}/${encodeURIComponent(env.ai.model)}:generateContent?key=${encodeURIComponent(
           env.ai.apiKey
         )}`,
         {
@@ -54,7 +52,7 @@ export class AiService {
             contents: [{ role: 'user', parts }],
             generationConfig: {
               temperature: options.temperature ?? 0.4,
-              maxOutputTokens: 1024,
+              maxOutputTokens: env.ai.maxOutputTokens,
               ...(options.json ? { responseMimeType: 'application/json' } : {}),
             },
           }),
@@ -100,7 +98,7 @@ export class AiService {
   private async generateOpenAiCompatible(parts: AiPart[], options: GenerateOptions = {}): Promise<string> {
     const baseUrl = (env.ai.baseUrl || this.defaultOpenAiBaseUrl()).replace(/\/$/, '');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 25000);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? env.ai.timeoutMs);
 
     try {
       const content = parts.map((part) => {
@@ -122,7 +120,7 @@ export class AiService {
         model: env.ai.model,
         messages: [{ role: 'user', content }],
         temperature: options.temperature ?? 0.4,
-        max_tokens: 1024,
+        max_tokens: env.ai.maxOutputTokens,
       };
       if (options.json) {
         body.response_format = { type: 'json_object' };
@@ -170,9 +168,9 @@ export class AiService {
   }
 
   private defaultOpenAiBaseUrl(): string {
-    if (env.ai.provider === 'groq') return 'https://api.groq.com/openai/v1';
-    if (env.ai.provider === 'openrouter') return 'https://openrouter.ai/api/v1';
-    return env.ai.baseUrl || 'https://api.groq.com/openai/v1';
+    if (env.ai.provider === 'groq') return env.ai.groqBaseUrl;
+    if (env.ai.provider === 'openrouter') return env.ai.openRouterBaseUrl;
+    return env.ai.baseUrl || env.ai.groqBaseUrl;
   }
 
   /** Panggil AI dan baca hasilnya sebagai JSON. Mengembalikan null bila gagal. */

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { adminApi, type AdminUserDetail } from '../api/admin';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import PageBreadcrumb from '../components/PageBreadcrumb';
 import InfoAlert from '../components/InfoAlert';
@@ -20,7 +21,7 @@ export default function AdminUserDetailPage() {
   const [busy, setBusy] = useState(false);
 
   // Subscription
-  const [subDays, setSubDays] = useState('30');
+  const [subDays, setSubDays] = useState(String(appConfig.premiumDurationDays));
   // Delete confirm
   const [confirmEmail, setConfirmEmail] = useState('');
 
@@ -186,7 +187,7 @@ export default function AdminUserDetailPage() {
             onClick={() =>
               run(
                 () => adminApi.resendVerification(id, reason.trim()),
-                'Tautan verifikasi dikirim ke email pasien.'
+                'Kode verifikasi dikirim ke email pasien.'
               )
             }
           >
@@ -201,7 +202,7 @@ export default function AdminUserDetailPage() {
             onClick={() =>
               run(
                 () => adminApi.passwordReset(id, reason.trim()),
-                'Tautan reset kata sandi dikirim ke email pasien.'
+                'Kode reset kata sandi dikirim ke email pasien.'
               )
             }
           >
@@ -236,7 +237,7 @@ export default function AdminUserDetailPage() {
                 () =>
                   adminApi.updateSubscription(id, {
                     action: 'EXTEND',
-                    days: Number(subDays) || 30,
+                    days: Number(subDays) || appConfig.premiumDurationDays,
                     reason: reason.trim(),
                   }),
                 'Langganan diperpanjang.'

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { chatApi, type ChatMessage, type ChatConversation } from '../api/chat';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import ConfirmDialog from '../components/ConfirmDialog';
 import InfoAlert from '../components/InfoAlert';
@@ -290,7 +291,7 @@ export default function ChatbotPage() {
                 }
               }}
               rows={1}
-              maxLength={1000}
+              maxLength={appConfig.chatMaxMessageLength}
               placeholder="Tulis pertanyaan Anda…"
               className="min-h-[48px] w-full resize-none rounded-control border border-neutral-500/25 bg-white px-4 py-3 text-[14px] text-neutral-900 placeholder:text-neutral-500/60 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20"
             />

@@ -19,16 +19,12 @@ if (env.midtrans.serverKey || env.midtrans.clientKey) {
   }
 }
 
-const SNAP_BASE = env.midtrans.isProduction
-  ? 'https://app.midtrans.com/snap/v1'
-  : 'https://app.sandbox.midtrans.com/snap/v1';
+const SNAP_BASE = env.midtrans.snapBaseUrl;
+const API_BASE = env.midtrans.apiBaseUrl;
 
-const API_BASE = env.midtrans.isProduction
-  ? 'https://api.midtrans.com/v2'
-  : 'https://api.sandbox.midtrans.com/v2';
-
-const MIDTRANS_TIMEOUT_MS = 8000;
-const PENDING_PAYMENT_TTL_MS = 24 * 60 * 60 * 1000;
+const MIDTRANS_TIMEOUT_MS = env.midtrans.timeoutMs;
+const PENDING_PAYMENT_TTL_MS = env.payment.pendingTtlHours * 60 * 60 * 1000;
+const PREMIUM_DURATION_MS = env.payment.durationDays * 24 * 60 * 60 * 1000;
 
 async function fetchMidtransText(
   url: string,
@@ -299,7 +295,7 @@ export class PaymentService {
       if (sub.status !== 'ACTIVE' || !paidAt || !activeUntil) {
         paidAt = paidAt ?? new Date();
         const base = activeUntil && activeUntil > new Date() ? activeUntil : new Date();
-        activeUntil = activeUntil ?? new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000);
+        activeUntil = activeUntil ?? new Date(base.getTime() + PREMIUM_DURATION_MS);
       }
     } else if (transactionStatus === 'pending') {
       // Jangan turunkan langganan yang sudah ACTIVE karena notifikasi status lama.
@@ -385,7 +381,7 @@ export class PaymentService {
       if (latest.status !== 'ACTIVE') {
         paidAt = paidAt ?? new Date();
         const base = activeUntil && activeUntil > new Date() ? activeUntil : new Date();
-        activeUntil = activeUntil ?? new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000);
+        activeUntil = activeUntil ?? new Date(base.getTime() + PREMIUM_DURATION_MS);
         shouldUpdate = true;
       }
     } else if (transactionStatus === 'pending') {

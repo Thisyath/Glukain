@@ -13,6 +13,7 @@ import {
 import { authApi } from '../api/auth';
 import { dashboardApi, DashboardData, LatestRecommendation } from '../api/dashboard';
 import { documentsApi, Document } from '../api/documents';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import InfoAlert from '../components/InfoAlert';
 import Button from '../components/Button';
@@ -159,7 +160,12 @@ export default function DashboardPage() {
     value: point.value,
     rawDate: point.date,
   }));
-  const maxGlucose = Math.max(300, ...glucoseSeries.map((p) => p.value));
+  const chartSafeMax = appConfig.glucoseChartSafeMax;
+  const chartWarningMax = appConfig.glucoseChartWarningMax;
+  const maxGlucose = Math.max(
+    appConfig.glucoseChartAxisFloor,
+    ...glucoseSeries.map((p) => p.value)
+  );
   const glucoseDelta =
     glucoseSeries.length >= 2
       ? glucoseSeries[glucoseSeries.length - 1].value - glucoseSeries[glucoseSeries.length - 2].value
@@ -273,13 +279,14 @@ export default function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-500">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-success-100" /> ≤ 160
+              <span className="h-2.5 w-2.5 rounded-sm bg-success-100" /> ≤ {chartSafeMax}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-warning-100" /> 161–250
+              <span className="h-2.5 w-2.5 rounded-sm bg-warning-100" />{' '}
+              {`${chartSafeMax + 1}–${chartWarningMax}`}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-danger-100" /> &gt; 250
+              <span className="h-2.5 w-2.5 rounded-sm bg-danger-100" /> &gt; {chartWarningMax}
             </span>
             <span className="text-neutral-500/70">mg/dL</span>
           </div>
@@ -294,9 +301,9 @@ export default function DashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <ReferenceArea y1={0} y2={160} fill="#DCFCE7" fillOpacity={0.5} />
-                <ReferenceArea y1={160} y2={250} fill="#FEF3C7" fillOpacity={0.6} />
-                <ReferenceArea y1={250} y2={maxGlucose} fill="#FEE2E2" fillOpacity={0.6} />
+                <ReferenceArea y1={0} y2={chartSafeMax} fill="#DCFCE7" fillOpacity={0.5} />
+                <ReferenceArea y1={chartSafeMax} y2={chartWarningMax} fill="#FEF3C7" fillOpacity={0.6} />
+                <ReferenceArea y1={chartWarningMax} y2={maxGlucose} fill="#FEE2E2" fillOpacity={0.6} />
                 <XAxis
                   dataKey="date"
                   tick={{ fontSize: 11, fill: '#64748B' }}

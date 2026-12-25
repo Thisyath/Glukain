@@ -107,7 +107,7 @@ Waterfall berjalan **berurutan**; satu tahap selesai dan disetujui sebelum tahap
 | **Sistem AI** | Internal | OCR/ekstraksi, klasifikasi, rekomendasi, alert, analisis makanan, chatbot | Layanan di backend |
 | **Penjadwal (Scheduler)** | Internal | Memicu pengingat obat dan menandai pengingat terlewat | `node-cron` |
 | **Payment Gateway (Midtrans)** | Eksternal | Memproses pembayaran premium dan mengirim webhook | Snap API + webhook |
-| **Layanan Email** | Eksternal | Mengirim email verifikasi & reset password | SMTP (Nodemailer) |
+| **Layanan Email** | Eksternal | Mengirim email verifikasi & reset password | Brevo API (HTTPS) |
 | **Layanan AI Pihak Ketiga** | Eksternal | Penyedia OCR/LLM yang dipanggil Sistem AI | REST API |
 
 > Admin **ditambahkan lewat Change Request CR-10** (§15). SRS poin batasan 5 direvisi di v1.1: peran admin ada, tetapi tidak boleh melihat atau mengubah data medis. Aturan rincinya di §4.3.
@@ -411,7 +411,7 @@ NFR-01 s.d. NFR-11 mengikuti SRS. Tambahan:
 | Keamanan | `helmet`, `cors`, `express-rate-limit` | Gratis |
 | Upload | `multer` | Gratis |
 | Penjadwal | `node-cron` | Gratis |
-| Email | Nodemailer + SMTP Gmail (App Password); saat dev cukup cetak tautan ke konsol | Gratis |
+| Email | Brevo API (HTTPS) dengan `BREVO_API_KEY` + `EMAIL_FROM`; saat dev cukup cetak kode ke konsol | Gratis (ada batas harian) |
 | OCR + AI (rekomendasi, chatbot, analisis makanan) | **API AI dengan kemampuan membaca gambar, pakai free tier** (mis. Gemini API). Alternatif OCR gratis: OCR.space | Gratis (ada batas) |
 | Pembayaran | Midtrans Sandbox + `midtrans-client` | Gratis (sandbox) |
 | Tes | Postman, Vitest (unit test), Playwright/manual (opsional) | Gratis |
@@ -836,7 +836,7 @@ JWT_ACCESS_TTL=900
 REFRESH_TTL_DAYS=7
 FRONTEND_ORIGIN=http://localhost:5173
 AI_API_KEY=
-SMTP_HOST= / SMTP_USER= / SMTP_PASS=
+BREVO_API_KEY= / EMAIL_FROM= / SUPPORT_EMAIL=
 MIDTRANS_SERVER_KEY= / MIDTRANS_CLIENT_KEY= / MIDTRANS_IS_PRODUCTION=false
 UPLOAD_DIR=./uploads
 SEED_ADMIN_EMAIL= / SEED_ADMIN_PASSWORD=

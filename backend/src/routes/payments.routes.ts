@@ -9,22 +9,27 @@ import { env } from '../config/env';
 const router = Router();
 
 // Batasi percobaan checkout per pengguna agar tidak spam transaksi.
+const checkoutRetryLabel =
+  env.rateLimit.checkoutWindowSeconds % 60 === 0
+    ? `${env.rateLimit.checkoutWindowSeconds / 60} menit`
+    : `${env.rateLimit.checkoutWindowSeconds} detik`;
+
 const checkoutLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 10,
+  windowMs: env.rateLimit.checkoutWindowSeconds * 1000,
+  max: env.rateLimit.checkoutMax,
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => req.user?.id ?? 'anonymous',
   message: {
     error: {
       code: 'CHECKOUT_RATE_LIMITED',
-      message: 'Terlalu banyak percobaan pembayaran. Coba lagi dalam 1 menit.',
+      message: `Terlalu banyak percobaan pembayaran. Coba lagi dalam ${checkoutRetryLabel}.`,
     },
   },
 });
 
 const checkoutSchema = z.object({
-  amount: z.number().int().positive().default(49000),
+  amount: z.number().int().positive().default(env.payment.price),
 });
 
 router.post('/checkout', authJwt, requirePatient, checkoutLimiter, async (req, res, next) => {

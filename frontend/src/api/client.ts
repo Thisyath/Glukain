@@ -1,8 +1,9 @@
 import axios from 'axios';
+import { appConfig } from '../config';
 
 const api = axios.create({
-  baseURL: `${import.meta.env.VITE_API_BASE_URL || ''}/api/v1`,
-  timeout: 10000,
+  baseURL: `${appConfig.apiBaseUrl}/api/v1`,
+  timeout: appConfig.apiTimeoutMs,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',

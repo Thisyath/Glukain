@@ -63,8 +63,11 @@ export class ExtractionService {
     const uploadCount = await prisma.medicalDocument.count({
       where: { userId, uploadedAt: { gte: today } },
     });
-    if (uploadCount >= 10) {
-      throw Object.assign(new Error('Batas unggah harian tercapai (10/hari)'), { code: 'DAILY_QUOTA_EXCEEDED', status: 429 });
+    if (uploadCount >= env.upload.dailyQuota) {
+      throw Object.assign(
+        new Error(`Batas unggah harian tercapai (${env.upload.dailyQuota}/hari)`),
+        { code: 'DAILY_QUOTA_EXCEEDED', status: 429 }
+      );
     }
 
     const doc = await prisma.medicalDocument.create({
@@ -160,7 +163,7 @@ export class ExtractionService {
       try {
         const fileBuffer = await fs.readFile(filePath);
         const pages = await pdfToPng(fileBuffer, { viewportScale: 2, returnPageContent: true });
-        const limited = pages.slice(0, 5);
+        const limited = pages.slice(0, env.upload.maxPdfPages);
         for (const page of limited) {
           if (page.content) {
             imageParts.push({ inlineData: { mimeType: 'image/png', data: (page.content as Buffer).toString('base64') } });
@@ -183,7 +186,7 @@ export class ExtractionService {
         { text: prompt },
         ...imageParts,
       ],
-      { temperature: 0.1, timeoutMs: 120000, json: true }
+      { temperature: 0.1, timeoutMs: env.ai.extractionTimeoutMs, json: true }
     );
 
     if (!result || result.isLabReport !== true || !result.values) return null;

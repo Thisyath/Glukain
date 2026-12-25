@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { medicationsApi, type MedicationOverview } from '../api/medications';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import ConfirmDialog from '../components/ConfirmDialog';
 import InfoAlert from '../components/InfoAlert';
@@ -266,7 +267,7 @@ export default function MedicationsPage() {
                 ))}
               </div>
 
-              {times.length < 6 && (
+              {times.length < appConfig.medicationMaxTimesPerDay && (
                 <button
                   type="button"
                   onClick={() => setTimes((current) => [...current, '12:00'])}

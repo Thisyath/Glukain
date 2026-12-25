@@ -52,7 +52,7 @@ export default function LoginPage() {
       const code = err.response?.data?.error?.code;
       if (code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);
-        setError('Akun Anda belum terverifikasi. Buka tautan verifikasi yang dikirim ke email.');
+        setError('Akun Anda belum terverifikasi. Masukkan kode verifikasi yang dikirim ke email.');
       } else if (!err.response) {
         setError('Tidak ada koneksi internet atau server bermasalah. Coba lagi.');
       } else if (err.code === 'ECONNABORTED') {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authApi, type Profile } from '../api/auth';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import ConfirmDialog from '../components/ConfirmDialog';
 import InfoAlert from '../components/InfoAlert';
@@ -86,8 +87,8 @@ export default function ProfilePage() {
     setPasswordError('');
     setPasswordMessage('');
 
-    if (newPassword.length < 8) {
-      setPasswordError('Kata sandi baru minimal 8 karakter.');
+    if (newPassword.length < appConfig.passwordMinLength) {
+      setPasswordError(`Kata sandi baru minimal ${appConfig.passwordMinLength} karakter.`);
       return;
     }
     if (!/[a-zA-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
@@ -291,7 +292,7 @@ export default function ProfilePage() {
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 autoComplete="new-password"
-                minLength={8}
+                minLength={appConfig.passwordMinLength}
                 required
               />
             </label>
@@ -305,14 +306,14 @@ export default function ProfilePage() {
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 autoComplete="new-password"
-                minLength={8}
+                minLength={appConfig.passwordMinLength}
                 required
               />
             </label>
           </div>
 
           <p className="text-[12px] text-neutral-500">
-            Minimal 8 karakter, mengandung huruf dan angka.
+            Minimal {appConfig.passwordMinLength} karakter, mengandung huruf dan angka.
           </p>
 
           {passwordError && (

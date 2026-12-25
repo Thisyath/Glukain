@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { documentsApi, Document } from '../api/documents';
+import { appConfig } from '../config';
 import InfoAlert from '../components/InfoAlert';
 import PageHeading from '../components/PageHeading';
 import PageBreadcrumb from '../components/PageBreadcrumb';
@@ -51,7 +52,7 @@ export default function ProcessingPage() {
           setNotFound(true);
         }
       }
-    }, 2000);
+    }, appConfig.documentPollIntervalMs);
   }, [documentId, navigate, stopPolling]);
 
   useEffect(() => {

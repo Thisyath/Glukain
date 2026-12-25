@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '../api/auth';
+import { appConfig } from '../config';
 import AuthLayout, { AuthFooter } from '../components/auth/AuthLayout';
 import FormHeading from '../components/auth/FormHeading';
 import Notice from '../components/auth/Notice';
@@ -8,7 +9,10 @@ import TextField from '../components/auth/TextField';
 import Button from '../components/Button';
 import { useResendCountdown } from '../hooks/useResendCountdown';
 
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = appConfig.resendCooldownSeconds;
+const CODE_LENGTH = appConfig.emailCodeLength;
+const CODE_PATTERN = new RegExp(`^[0-9]{${CODE_LENGTH}}$`);
+const PASSWORD_MIN_LENGTH = appConfig.passwordMinLength;
 
 export default function ResetPasswordPage() {
   const navigate = useNavigate();
@@ -36,8 +40,8 @@ export default function ResetPasswordPage() {
       setError('Masukkan email Anda terlebih dahulu.');
       return;
     }
-    if (!/^[0-9]{6}$/.test(code)) {
-      setError('Kode harus 6 digit.');
+    if (!CODE_PATTERN.test(code)) {
+      setError(`Kode harus ${CODE_LENGTH} digit.`);
       return;
     }
 
@@ -62,7 +66,7 @@ export default function ResetPasswordPage() {
     if (!newPassword) next.newPassword = 'Kolom ini wajib diisi.';
     else {
       const unmet: string[] = [];
-      if (newPassword.length < 8) unmet.push('minimal 8 karakter');
+      if (newPassword.length < PASSWORD_MIN_LENGTH) unmet.push(`minimal ${PASSWORD_MIN_LENGTH} karakter`);
       if (!/[a-zA-Z]/.test(newPassword)) unmet.push('mengandung huruf');
       if (!/[0-9]/.test(newPassword)) unmet.push('mengandung angka');
       if (unmet.length > 0) next.newPassword = `Syarat yang belum terpenuhi: ${unmet.join(', ')}.`;
@@ -156,13 +160,13 @@ export default function ResetPasswordPage() {
           <TextField
             label="Kode reset"
             value={code}
-            onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+            onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH))}
             autoComplete="one-time-code"
             placeholder="123456"
           />
 
           <p className="text-[13px] leading-5 text-neutral-500">
-            Kode berlaku 10 menit dan hanya bisa dipakai sekali.
+            Kode berlaku {appConfig.emailCodeTtlMinutes} menit dan hanya bisa dipakai sekali.
           </p>
 
           <Button type="submit" loading={isLoading}>
@@ -198,7 +202,7 @@ export default function ResetPasswordPage() {
               });
             }}
             error={errors.newPassword}
-            hint="Minimal 8 karakter, ada huruf dan angka. Disarankan 12 karakter atau lebih."
+            hint={`Minimal ${PASSWORD_MIN_LENGTH} karakter, ada huruf dan angka. Disarankan ${appConfig.passwordRecommendedLength} karakter atau lebih.`}
             autoComplete="new-password"
           />
 

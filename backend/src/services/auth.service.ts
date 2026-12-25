@@ -47,7 +47,7 @@ export class AuthService {
       data: { usedAt: new Date() },
     });
 
-    const code = await this.createEmailToken(user.id, 'VERIFY', 10);
+    const code = await this.createEmailToken(user.id, 'VERIFY', env.auth.emailCodeTtlMinutes);
 
     await emailService.sendVerification(user.email, user.name, code);
 
@@ -69,7 +69,7 @@ export class AuthService {
       throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
     }
 
-    if (emailToken.attempts >= 5) {
+    if (emailToken.attempts >= env.auth.emailCodeMaxAttempts) {
       throw Object.assign(new Error('Terlalu banyak percobaan. Minta kode baru.'), { code: 'TOO_MANY_ATTEMPTS', status: 429 });
     }
 
@@ -114,14 +114,22 @@ export class AuthService {
 
     // Check lockout
     if (user.lockedUntil && !isExpired(user.lockedUntil)) {
-      throw Object.assign(new Error('Terlalu banyak percobaan, coba lagi dalam 15 menit'), { code: 'ACCOUNT_LOCKED', status: 423 });
+      throw Object.assign(
+        new Error(
+          `Terlalu banyak percobaan, coba lagi dalam ${env.auth.loginLockoutMinutes} menit`
+        ),
+        { code: 'ACCOUNT_LOCKED', status: 423 }
+      );
     }
 
     // Verify password
     const valid = await argon2.verify(user.passwordHash, password);
     if (!valid) {
       const failedCount = user.failedLoginCount + 1;
-      const lockedUntil = failedCount >= 5 ? addMinutes(new Date(), 15) : null;
+      const lockedUntil =
+        failedCount >= env.auth.loginMaxAttempts
+          ? addMinutes(new Date(), env.auth.loginLockoutMinutes)
+          : null;
       await prisma.user.update({
         where: { id: user.id },
         data: { failedLoginCount: failedCount, lockedUntil },
@@ -236,7 +244,7 @@ export class AuthService {
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     // Always return neutral - anti user enumeration
     if (!user) {
-      return { message: 'Jika email terdaftar, tautan dikirim' };
+      return { message: 'Jika email terdaftar, kode reset telah dikirim' };
     }
 
     // Hapus kode reset lama yang belum dipakai.
@@ -245,16 +253,16 @@ export class AuthService {
       data: { usedAt: new Date() },
     });
 
-    const code = await this.createEmailToken(user.id, 'RESET', 10);
+    const code = await this.createEmailToken(user.id, 'RESET', env.auth.emailCodeTtlMinutes);
 
     await emailService.sendPasswordReset(user.email, user.name, code);
 
-    return { message: 'Jika email terdaftar, tautan dikirim' };
+    return { message: 'Jika email terdaftar, kode reset telah dikirim' };
   }
 
   // Respons selalu netral — anti user enumeration
   async resendVerification(email: string): Promise<{ message: string }> {
-    const neutral = { message: 'Jika email terdaftar dan belum terverifikasi, tautan telah dikirim' };
+    const neutral = { message: 'Jika email terdaftar dan belum terverifikasi, kode verifikasi telah dikirim' };
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (!user || user.emailVerifiedAt) {
@@ -267,7 +275,7 @@ export class AuthService {
       data: { usedAt: new Date() },
     });
 
-    const code = await this.createEmailToken(user.id, 'VERIFY', 10);
+    const code = await this.createEmailToken(user.id, 'VERIFY', env.auth.emailCodeTtlMinutes);
 
     await emailService.sendVerification(user.email, user.name, code);
 
@@ -289,7 +297,7 @@ export class AuthService {
       throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
     }
 
-    if (emailToken.attempts >= 5) {
+    if (emailToken.attempts >= env.auth.emailCodeMaxAttempts) {
       throw Object.assign(new Error('Terlalu banyak percobaan. Minta kode baru.'), { code: 'TOO_MANY_ATTEMPTS', status: 429 });
     }
 
@@ -319,7 +327,7 @@ export class AuthService {
       throw Object.assign(new Error('Kode tidak valid atau kedaluwarsa'), { code: 'INVALID_TOKEN', status: 400 });
     }
 
-    if (emailToken.attempts >= 5) {
+    if (emailToken.attempts >= env.auth.emailCodeMaxAttempts) {
       throw Object.assign(new Error('Terlalu banyak percobaan. Minta kode baru.'), { code: 'TOO_MANY_ATTEMPTS', status: 429 });
     }
 
@@ -427,9 +435,9 @@ export class AuthService {
   }
 
   async createEmailToken(userId: string, type: 'VERIFY' | 'RESET', expiryMinutes: number): Promise<string> {
-    const code = Math.floor(Math.random() * 1000000)
+    const code = Math.floor(Math.random() * 10 ** env.auth.emailCodeLength)
       .toString()
-      .padStart(6, '0');
+      .padStart(env.auth.emailCodeLength, '0');
     const tokenHash = hashToken(code);
 
     await prisma.emailToken.create({

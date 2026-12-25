@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
+import { env } from '../config/env';
 import { foodService } from '../services/food.service';
 import { authJwt } from '../middlewares/authJwt';
 import { requirePatient } from '../middlewares/requirePatient';
@@ -20,7 +21,7 @@ const router = Router();
 
 router.use(authJwt, requirePatient);
 
-const uploadDir = './uploads/food';
+const uploadDir = `${env.upload.dir.replace(/[\\/]+$/, '')}/food`;
 fs.mkdirSync(uploadDir, { recursive: true });
 
 const upload = multer({
@@ -28,7 +29,7 @@ const upload = multer({
     destination: (_req, _file, cb) => cb(null, uploadDir),
     filename: (_req, file, cb) => cb(null, `${uuidv4()}${path.extname(file.originalname)}`),
   }),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: env.upload.maxSize },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
     if (allowed.includes(file.mimetype)) return cb(null, true);

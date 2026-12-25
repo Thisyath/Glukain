@@ -52,7 +52,7 @@ router.post('/users/:id/resend-verification', async (req: Request, res: Response
     const reason = req.body?.reason;
     if (reasonRequired(res, reason)) return;
     await adminService.resendVerification(req.params.id, String(reason).trim(), req.user!.id, req.ip);
-    res.status(202).json({ data: { message: 'Tautan verifikasi dikirim' } });
+    res.status(202).json({ data: { message: 'Kode verifikasi dikirim' } });
   } catch (error: any) {
     res.status(error.status || 500).json({ error: { code: error.code || 'INTERNAL_ERROR', message: error.message } });
   }
@@ -63,7 +63,7 @@ router.post('/users/:id/password-reset', async (req: Request, res: Response) => 
     const reason = req.body?.reason;
     if (reasonRequired(res, reason)) return;
     await adminService.passwordReset(req.params.id, String(reason).trim(), req.user!.id, req.ip);
-    res.status(202).json({ data: { message: 'Tautan reset dikirim' } });
+    res.status(202).json({ data: { message: 'Kode reset dikirim' } });
   } catch (error: any) {
     res.status(error.status || 500).json({ error: { code: error.code || 'INTERNAL_ERROR', message: error.message } });
   }

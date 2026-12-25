@@ -6,6 +6,7 @@ import {
   DocumentFilePreview,
   ExtractionValues,
 } from '../api/documents';
+import { appConfig } from '../config';
 import InfoAlert from '../components/InfoAlert';
 import PageHeading from '../components/PageHeading';
 import PageBreadcrumb from '../components/PageBreadcrumb';
@@ -188,7 +189,7 @@ export default function ConfirmExtractionPage() {
 
         // Lanjutkan polling hanya selama dokumen masih diproses.
         if (data.status === 'PROCESSING') {
-          timer = setTimeout(fetchDocument, 2000);
+          timer = setTimeout(fetchDocument, appConfig.confirmPollIntervalMs);
         }
       } catch (err: any) {
         if (cancelled) return;

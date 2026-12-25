@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import { env } from '../config/env';
 
 const ALL_DAYS = 127;
 
@@ -128,8 +129,8 @@ export class MedicationService {
     if (!Array.isArray(times) || times.length === 0) {
       throw invalid('Tambahkan minimal satu jam minum obat');
     }
-    if (times.length > 6) {
-      throw invalid('Maksimal 6 jam minum untuk satu obat');
+    if (times.length > env.medication.maxTimesPerDay) {
+      throw invalid(`Maksimal ${env.medication.maxTimesPerDay} jam minum untuk satu obat`);
     }
     if (times.some((time) => !MED_TIME.test(time))) {
       throw invalid('Format jam harus HH:MM');

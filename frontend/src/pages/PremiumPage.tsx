@@ -5,6 +5,7 @@ import Button from '../components/Button';
 import { Icon } from '../components/icons';
 import { paymentsApi, type PaymentConfig, type SubscriptionStatus } from '../api/payments';
 import { authApi } from '../api/auth';
+import { appConfig } from '../config';
 
 declare global {
   interface Window {
@@ -15,22 +16,22 @@ declare global {
   }
 }
 
-const PRICE = 49000;
-const PLAN_DAYS = 30;
+const PRICE = appConfig.premiumPrice;
+const PLAN_DAYS = appConfig.premiumDurationDays;
 const DEFAULT_PROGRESS_MESSAGE = 'Menyiapkan halaman pembayaran Midtrans…';
 const CHECKOUT_PROGRESS_MESSAGE = 'Menyiapkan pembayaran…';
 const POPUP_PROGRESS_MESSAGE = 'Membuka halaman pembayaran Midtrans…';
-const SNAP_LOAD_TIMEOUT_MS = 10000;
-const POPUP_OPEN_TIMEOUT_MS = 10000;
+const SNAP_LOAD_TIMEOUT_MS = appConfig.snapLoadTimeoutMs;
+const POPUP_OPEN_TIMEOUT_MS = appConfig.popupOpenTimeoutMs;
+const POPUP_OPEN_TIMEOUT_SECONDS = Number((POPUP_OPEN_TIMEOUT_MS / 1000).toFixed(1));
 const POPUP_WATCH_INTERVAL_MS = 150;
 const PAYMENT_SUCCESS_REDIRECT_DELAY_MS = 200;
-const STATUS_POLL_INTERVAL_MS = 3000;
-const STATUS_POLL_TIMEOUT_MS = 3 * 60 * 1000;
-const MIDTRANS_VERIFY_INTERVAL_MS = 12000;
+const STATUS_POLL_INTERVAL_MS = appConfig.statusPollIntervalMs;
+const STATUS_POLL_TIMEOUT_MS = appConfig.statusPollTimeoutMs;
+const MIDTRANS_VERIFY_INTERVAL_MS = appConfig.midtransVerifyIntervalMs;
 const FRIENDLY_LOAD_ERROR =
   'Halaman pembayaran gagal dimuat. Matikan ad-blocker atau extension, lalu coba lagi.';
-const FRIENDLY_POPUP_ERROR =
-  'Jendela pembayaran Midtrans tidak muncul dalam 10 detik. Matikan ad-blocker atau extension, lalu coba lagi.';
+const FRIENDLY_POPUP_ERROR = `Jendela pembayaran Midtrans tidak muncul dalam ${POPUP_OPEN_TIMEOUT_SECONDS} detik. Matikan ad-blocker atau extension, lalu coba lagi.`;
 
 type PayStatus = 'idle' | 'processing' | 'success' | 'failed';
 
@@ -113,8 +114,8 @@ export default function PremiumPage() {
           return;
         }
         const preconnectOrigins = cfg.isProduction
-          ? ['https://app.midtrans.com', 'https://snap-assets.midtrans.com']
-          : ['https://app.sandbox.midtrans.com', 'https://snap-assets.sandbox.midtrans.com'];
+          ? appConfig.midtransPreconnectUrlsProduction
+          : appConfig.midtransPreconnectUrlsSandbox;
         preconnectOrigins.forEach((href) => {
           const marker = `link[data-midtrans-preconnect="${href}"]`;
           if (document.head.querySelector(marker)) return;
@@ -136,13 +137,17 @@ export default function PremiumPage() {
     if (!paymentConfig) return;
     let stopped = false;
     const url = paymentConfig.isProduction
-      ? 'https://app.midtrans.com/snap/snap.js'
-      : 'https://app.sandbox.midtrans.com/snap/snap.js';
+      ? appConfig.midtransSnapScriptUrlProduction
+      : appConfig.midtransSnapScriptUrlSandbox;
 
-    const existingScript = document.querySelector<HTMLScriptElement>(`script[src="${url}"]`);
+    const existingScript =
+      Array.from(document.scripts).find(
+        (candidate) => candidate.getAttribute('src') === url || candidate.src === url
+      ) ?? null;
     let script: HTMLScriptElement;
 
     if (existingScript) {
+      existingScript.dataset.glukainSnap = 'true';
       if (typeof window.snap?.pay === 'function') {
         setSnapReady(true);
         return;
@@ -227,7 +232,7 @@ export default function PremiumPage() {
     setSnapReady(false);
     setError('');
     document
-      .querySelectorAll<HTMLScriptElement>('script[src*="midtrans.com/snap/snap.js"]')
+      .querySelectorAll<HTMLScriptElement>('script[data-glukain-snap="true"]')
       .forEach((el) => el.remove());
     if (!paymentConfig) {
       window.location.reload();
@@ -458,7 +463,7 @@ export default function PremiumPage() {
       }
       clearPopupWatch();
       if (!mountedRef.current) return;
-      console.warn('[PAYMENT] popup tidak tampil dalam 10 detik', {
+      console.warn(`[PAYMENT] popup tidak tampil dalam ${POPUP_OPEN_TIMEOUT_SECONDS} detik`, {
         orderId,
         msSejakKlik: Math.round(performance.now() - clickedAt),
       });

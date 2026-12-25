@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { chatService } from '../services/chat.service';
 import { authJwt } from '../middlewares/authJwt';
 import { requirePatient } from '../middlewares/requirePatient';
@@ -10,7 +11,14 @@ const router = Router();
 router.use(authJwt, requirePatient);
 
 const messageSchema = z.object({
-  content: z.string().trim().min(1, 'Pesan tidak boleh kosong').max(1000, 'Pesan maksimal 1000 karakter'),
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Pesan tidak boleh kosong')
+    .max(
+      env.chat.maxMessageLength,
+      `Pesan maksimal ${env.chat.maxMessageLength} karakter`
+    ),
   conversationId: z.string().uuid().optional(),
 });
 

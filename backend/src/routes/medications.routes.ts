@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { medicationService } from '../services/medication.service';
 import { authJwt } from '../middlewares/authJwt';
 import { requirePatient } from '../middlewares/requirePatient';
@@ -14,7 +15,7 @@ const timeSchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format jam h
 const createSchema = z.object({
   name: z.string().trim().min(1, 'Nama obat wajib diisi').max(100),
   dose: z.string().trim().min(1, 'Dosis wajib diisi').max(50),
-  times: z.array(timeSchema).min(1, 'Tambahkan minimal satu jam minum').max(6),
+  times: z.array(timeSchema).min(1, 'Tambahkan minimal satu jam minum').max(env.medication.maxTimesPerDay),
 });
 
 const updateSchema = z
@@ -22,7 +23,7 @@ const updateSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     dose: z.string().trim().min(1).max(50).optional(),
     isActive: z.boolean().optional(),
-    times: z.array(timeSchema).min(1).max(6).optional(),
+    times: z.array(timeSchema).min(1).max(env.medication.maxTimesPerDay).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, { message: 'Tidak ada perubahan' });
 

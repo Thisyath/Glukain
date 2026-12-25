@@ -1,24 +1,26 @@
+import { env } from './env';
+
 /**
  * Ambang batas klasifikasi fase & aturan makanan.
- * Semua ambang batas di file konfigurasi, bukan hardcode.
+ * Semua ambang batas di file konfigurasi (nilai dibaca dari env), bukan hardcode.
  * Nilai bawah adalah usulan awal — wajib divalidasi dengan sumber medis/dosen.
  */
 
 export const phaseThresholds = {
   hba1c: {
-    controlled: 7.0,       // < 7.0 => CONTROLLED
-    needsAttention: 8.9,   // 7.0 – 8.9 => NEEDS_ATTENTION
-    // >= 9.0 => HIGH_RISK
+    controlled: env.thresholds.hba1cControlled,           // < 7.0 => CONTROLLED
+    needsAttention: env.thresholds.hba1cNeedsAttention,   // 7.0 – 8.9 => NEEDS_ATTENTION
+    highRisk: env.thresholds.hba1cHighRisk,               // >= 9.0 => HIGH_RISK
   },
   fastingGlucose: {
-    highRisk: 250,         // >= 250 mg/dL => HIGH_RISK
+    highRisk: env.thresholds.fastingGlucoseHighRisk,      // >= 250 mg/dL => HIGH_RISK
   },
   randomGlucose: {
-    highRisk: 300,         // >= 300 mg/dL => HIGH_RISK
+    highRisk: env.thresholds.randomGlucoseHighRisk,       // >= 300 mg/dL => HIGH_RISK
   },
   bloodPressure: {
-    highRiskSystolic: 180, // >= 180 mmHg => HIGH_RISK
-    highRiskDiastolic: 120,// >= 120 mmHg => HIGH_RISK
+    highRiskSystolic: env.thresholds.systolicHighRisk,    // >= 180 mmHg => HIGH_RISK
+    highRiskDiastolic: env.thresholds.diastolicHighRisk,  // >= 120 mmHg => HIGH_RISK
   },
 };
 

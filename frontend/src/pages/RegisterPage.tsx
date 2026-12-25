@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/auth';
+import { appConfig } from '../config';
 import AuthLayout, { AuthFooter } from '../components/auth/AuthLayout';
 import FormHeading from '../components/auth/FormHeading';
 import Notice from '../components/auth/Notice';
@@ -8,11 +9,20 @@ import TextField from '../components/auth/TextField';
 import Button from '../components/Button';
 import { Icon } from '../components/icons';
 
+const PASSWORD_MIN_LENGTH = appConfig.passwordMinLength;
+const PASSWORD_RECOMMENDED_LENGTH = appConfig.passwordRecommendedLength;
+
 function strengthHint(password: string): string {
-  if (password.length === 0) return 'Minimal 8 karakter, ada huruf dan angka.';
-  if (password.length >= 12) return 'Kuat. Disarankan minimal 12 karakter.';
-  if (password.length >= 8) return 'Sedang. Disarankan minimal 12 karakter.';
-  return 'Lemah. Minimal 8 karakter.';
+  if (password.length === 0) {
+    return `Minimal ${PASSWORD_MIN_LENGTH} karakter, ada huruf dan angka.`;
+  }
+  if (password.length >= PASSWORD_RECOMMENDED_LENGTH) {
+    return `Kuat. Disarankan minimal ${PASSWORD_RECOMMENDED_LENGTH} karakter.`;
+  }
+  if (password.length >= PASSWORD_MIN_LENGTH) {
+    return `Sedang. Disarankan minimal ${PASSWORD_RECOMMENDED_LENGTH} karakter.`;
+  }
+  return `Lemah. Minimal ${PASSWORD_MIN_LENGTH} karakter.`;
 }
 
 export default function RegisterPage() {
@@ -40,6 +50,16 @@ export default function RegisterPage() {
     setServerError('');
   };
 
+  const toggleConsent = () => {
+    setConsent((value) => !value);
+    setErrors((current) => {
+      if (!current.consent) return current;
+      const next = { ...current };
+      delete next.consent;
+      return next;
+    });
+  };
+
   const validate = () => {
     const next: Record<string, string> = {};
 
@@ -50,7 +70,7 @@ export default function RegisterPage() {
     const unmet: string[] = [];
     if (!form.password) next.password = 'Kolom ini wajib diisi.';
     else {
-      if (form.password.length < 8) unmet.push('minimal 8 karakter');
+      if (form.password.length < PASSWORD_MIN_LENGTH) unmet.push(`minimal ${PASSWORD_MIN_LENGTH} karakter`);
       if (!/[a-zA-Z]/.test(form.password)) unmet.push('mengandung huruf');
       if (!/[0-9]/.test(form.password)) unmet.push('mengandung angka');
       if (unmet.length > 0) {
@@ -153,15 +173,7 @@ export default function RegisterPage() {
               role="checkbox"
               aria-checked={consent}
               aria-label="Setujui kebijakan privasi"
-              onClick={() => {
-                setConsent((value) => !value);
-                setErrors((current) => {
-                  if (!current.consent) return current;
-                  const next = { ...current };
-                  delete next.consent;
-                  return next;
-                });
-              }}
+              onClick={toggleConsent}
               className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-sm border transition-colors ${
                 consent
                   ? 'border-primary-600 bg-primary-600 text-white'
@@ -170,22 +182,20 @@ export default function RegisterPage() {
             >
               <Icon name="check" size={16} />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setConsent((value) => !value);
-                setErrors((current) => {
-                  if (!current.consent) return current;
-                  const next = { ...current };
-                  delete next.consent;
-                  return next;
-                });
-              }}
-              className="text-left text-base leading-6 text-neutral-900"
+            <p
+              onClick={toggleConsent}
+              className="cursor-pointer text-left text-base leading-6 text-neutral-900"
             >
-              Saya menyetujui Kebijakan Privasi dan pemrosesan data medis untuk layanan Glukain.
-              (Wajib)
-            </button>
+              Saya menyetujui{' '}
+              <Link
+                to="/privacy"
+                onClick={(event) => event.stopPropagation()}
+                className="font-semibold text-primary-600 hover:underline"
+              >
+                Kebijakan Privasi
+              </Link>{' '}
+              dan pemrosesan data medis untuk layanan Glukain. (Wajib)
+            </p>
           </div>
           {errors.consent && <p className="text-[13px] text-danger-600">{errors.consent}</p>}
         </div>

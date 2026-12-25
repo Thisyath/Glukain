@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import { prisma } from '../lib/prisma';
+import { env } from '../config/env';
 import { aiService } from './ai.service';
 
 interface AiFoodResult {
@@ -66,7 +67,7 @@ export class FoodService {
           { text: PROMPT },
           { inlineData: { mimeType: file.mimetype, data: base64 } },
         ],
-        { temperature: 0.2, timeoutMs: 30000 }
+        { temperature: 0.2, timeoutMs: env.ai.foodTimeoutMs }
       );
     } catch (error) {
       console.warn('[FOOD] Analisis foto gagal:', (error as Error).message);

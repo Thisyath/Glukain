@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
+import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { extractionService, extractionValuesSchema } from '../services/extraction.service';
 import { classificationService } from '../services/classification.service';
 import { authJwt } from '../middlewares/authJwt';
@@ -14,10 +16,15 @@ const router = Router();
 
 router.use(authJwt, requirePatient);
 
+const uploadDir = env.upload.dir;
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
 // Multer config
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, './uploads/');
+    cb(null, uploadDir);
   },
   filename: (_req, file, cb) => {
     const uniqueName = `${uuidv4()}${path.extname(file.originalname)}`;
@@ -25,15 +32,9 @@ const storage = multer.diskStorage({
   },
 });
 
-const uploadDir = './uploads';
-import fs from 'fs';
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+  limits: { fileSize: env.upload.maxSize },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'application/pdf'];
     if (allowed.includes(file.mimetype)) {

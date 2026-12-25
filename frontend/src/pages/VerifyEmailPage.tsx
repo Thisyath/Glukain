@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '../api/auth';
+import { appConfig } from '../config';
 import AuthLayout, { AuthFooter } from '../components/auth/AuthLayout';
 import FormHeading from '../components/auth/FormHeading';
 import Notice from '../components/auth/Notice';
@@ -8,7 +9,9 @@ import TextField from '../components/auth/TextField';
 import Button from '../components/Button';
 import { useResendCountdown } from '../hooks/useResendCountdown';
 
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = appConfig.resendCooldownSeconds;
+const CODE_LENGTH = appConfig.emailCodeLength;
+const CODE_PATTERN = new RegExp(`^[0-9]{${CODE_LENGTH}}$`);
 
 function maskEmail(email: string): string {
   const [local, domain] = email.split('@');
@@ -38,8 +41,8 @@ export default function VerifyEmailPage() {
       setError('Kolom ini wajib diisi.');
       return;
     }
-    if (!/^[0-9]{6}$/.test(code)) {
-      setError('Kode harus 6 digit.');
+    if (!CODE_PATTERN.test(code)) {
+      setError(`Kode harus ${CODE_LENGTH} digit.`);
       return;
     }
 
@@ -82,7 +85,7 @@ export default function VerifyEmailPage() {
     <AuthLayout>
       <FormHeading
         title="Verifikasi email"
-        subtitle="Masukkan kode 6 digit yang dikirim ke email Anda."
+        subtitle={`Masukkan kode ${CODE_LENGTH} digit yang dikirim ke email Anda.`}
       />
 
       <form onSubmit={handleVerify} className="space-y-6" noValidate>
@@ -101,13 +104,13 @@ export default function VerifyEmailPage() {
         <TextField
           label="Kode verifikasi"
           value={code}
-          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH))}
           autoComplete="one-time-code"
           placeholder="123456"
         />
 
         <p className="text-[13px] leading-5 text-neutral-500">
-          Kode berlaku 10 menit dan hanya bisa dipakai sekali. Periksa folder spam bila email belum terlihat.
+          Kode berlaku {appConfig.emailCodeTtlMinutes} menit dan hanya bisa dipakai sekali. Periksa folder spam bila email belum terlihat.
         </p>
 
         <Button type="submit" loading={isLoading}>

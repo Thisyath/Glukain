@@ -304,6 +304,9 @@ export default function LandingPage() {
               <span className="text-[14px] font-bold text-neutral-900">glukain</span>
             </div>
             <div className="flex items-center gap-5 text-[13px] text-neutral-500">
+              <Link to="/privacy" className="font-medium hover:text-neutral-900 hover:underline">
+                Kebijakan Privasi
+              </Link>
               <span>© 2026 Glukain</span>
             </div>
           </footer>

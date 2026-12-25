@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma';
-import { emailService } from './email.service';
 import { env } from '../config/env';
+import { emailService } from './email.service';
 import { authService } from './auth.service';
 
 function audit(data: {
@@ -184,10 +184,16 @@ export class AdminService {
     const user = await prisma.user.findUnique({ where: { id: targetId } });
     if (!user) throw Object.assign(new Error('Pengguna tidak ditemukan'), { code: 'NOT_FOUND', status: 404 });
 
-    const token = await authService.createEmailToken(user.id, 'VERIFY', 15);
-    const verifyLink = `${env.frontendOrigin}/verify-email?token=${token}`;
-    const mail = await emailService.sendVerification(user.email, user.name, verifyLink);
-    if (!mail.sent) console.log(`[DEV] Verification link: ${verifyLink}`);
+    // Samakan dengan alur pengguna: kirim KODE 6 digit (halaman verify-email hanya menerima
+    // kode, bukan ?token=). Kode lama yang belum terpakai digugurkan saat kode baru dibuat.
+    const validityMinutes = env.auth.adminVerifyCodeTtlMinutes;
+    await prisma.emailToken.updateMany({
+      where: { userId: user.id, type: 'VERIFY', usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    const code = await authService.createEmailToken(user.id, 'VERIFY', validityMinutes);
+    await emailService.sendVerification(user.email, user.name, code, validityMinutes);
 
     await audit({
       actorId,
@@ -203,10 +209,15 @@ export class AdminService {
     const user = await prisma.user.findUnique({ where: { id: targetId } });
     if (!user) throw Object.assign(new Error('Pengguna tidak ditemukan'), { code: 'NOT_FOUND', status: 404 });
 
-    const token = await authService.createEmailToken(user.id, 'RESET', 30);
-    const resetLink = `${env.frontendOrigin}/reset-password?token=${token}`;
-    const mail = await emailService.sendPasswordReset(user.email, user.name, resetLink);
-    if (!mail.sent) console.log(`[DEV] Reset link: ${resetLink}`);
+    // Sama seperti resendVerification: kirim kode 6 digit yang diterima halaman reset-password.
+    const validityMinutes = env.auth.adminResetCodeTtlMinutes;
+    await prisma.emailToken.updateMany({
+      where: { userId: user.id, type: 'RESET', usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    const code = await authService.createEmailToken(user.id, 'RESET', validityMinutes);
+    await emailService.sendPasswordReset(user.email, user.name, code, validityMinutes);
 
     await audit({
       actorId,
@@ -228,7 +239,7 @@ export class AdminService {
     if (!user) throw Object.assign(new Error('Pengguna tidak ditemukan'), { code: 'NOT_FOUND', status: 404 });
 
     if (payload.action === 'EXTEND') {
-      const days = payload.days && payload.days > 0 ? payload.days : 30;
+      const days = payload.days && payload.days > 0 ? payload.days : env.payment.durationDays;
       const latest = await prisma.subscription.findFirst({
         where: { userId: targetId },
         orderBy: { createdAt: 'desc' },

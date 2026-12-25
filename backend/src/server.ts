@@ -32,7 +32,7 @@ app.listen(PORT, () => {
 });
 
 // Bersihkan PENDING kedaluwarsa secara berkala tanpa menghapus riwayat.
-cron.schedule('*/15 * * * *', () => {
+cron.schedule(env.payment.cleanupCron, () => {
   void paymentService.expireStalePendingSubscriptions().catch((err) => {
     console.error('[PAYMENT] Job pembersihan PENDING kedaluwarsa gagal', err);
   });

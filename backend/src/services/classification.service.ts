@@ -93,38 +93,53 @@ export class ClassificationService {
     // HbA1c
     if (extraction.hba1c !== null && extraction.hba1c !== undefined) {
       const hba1c = Number(extraction.hba1c);
-      if (hba1c >= 9.0) {
-        checkPhase('HIGH_RISK', `HbA1c ${hba1c}% >= 9.0%`);
-      } else if (hba1c >= 7.0) {
-        checkPhase('NEEDS_ATTENTION', `HbA1c ${hba1c}% berada pada 7.0-8.9%`);
+      const hba1cMin = phaseThresholds.hba1c.controlled.toFixed(1);
+      const hba1cAttentionMax = phaseThresholds.hba1c.needsAttention.toFixed(1);
+      const hba1cHighRisk = phaseThresholds.hba1c.highRisk.toFixed(1);
+      if (hba1c >= phaseThresholds.hba1c.highRisk) {
+        checkPhase('HIGH_RISK', `HbA1c ${hba1c}% >= ${hba1cHighRisk}%`);
+      } else if (hba1c >= phaseThresholds.hba1c.controlled) {
+        checkPhase('NEEDS_ATTENTION', `HbA1c ${hba1c}% berada pada ${hba1cMin}-${hba1cAttentionMax}%`);
       } else {
-        checkPhase('CONTROLLED', `HbA1c ${hba1c}% < 7.0%`);
+        checkPhase('CONTROLLED', `HbA1c ${hba1c}% < ${hba1cMin}%`);
       }
     }
 
     // Fasting glucose
     if (extraction.fastingGlucose !== null && extraction.fastingGlucose !== undefined) {
       if (extraction.fastingGlucose >= phaseThresholds.fastingGlucose.highRisk) {
-        checkPhase('HIGH_RISK', `Gula darah puasa ${extraction.fastingGlucose} mg/dL >= 250`);
+        checkPhase(
+          'HIGH_RISK',
+          `Gula darah puasa ${extraction.fastingGlucose} mg/dL >= ${phaseThresholds.fastingGlucose.highRisk}`
+        );
       }
     }
 
     // Random glucose
     if (extraction.randomGlucose !== null && extraction.randomGlucose !== undefined) {
       if (extraction.randomGlucose >= phaseThresholds.randomGlucose.highRisk) {
-        checkPhase('HIGH_RISK', `Gula darah sewaktu ${extraction.randomGlucose} mg/dL >= 300`);
+        checkPhase(
+          'HIGH_RISK',
+          `Gula darah sewaktu ${extraction.randomGlucose} mg/dL >= ${phaseThresholds.randomGlucose.highRisk}`
+        );
       }
     }
 
     // Blood pressure
     if (extraction.systolic !== null && extraction.systolic !== undefined) {
       if (extraction.systolic >= phaseThresholds.bloodPressure.highRiskSystolic) {
-        checkPhase('HIGH_RISK', `Sistolik ${extraction.systolic} mmHg >= 180`);
+        checkPhase(
+          'HIGH_RISK',
+          `Sistolik ${extraction.systolic} mmHg >= ${phaseThresholds.bloodPressure.highRiskSystolic}`
+        );
       }
     }
     if (extraction.diastolic !== null && extraction.diastolic !== undefined) {
       if (extraction.diastolic >= phaseThresholds.bloodPressure.highRiskDiastolic) {
-        checkPhase('HIGH_RISK', `Diastolik ${extraction.diastolic} mmHg >= 120`);
+        checkPhase(
+          'HIGH_RISK',
+          `Diastolik ${extraction.diastolic} mmHg >= ${phaseThresholds.bloodPressure.highRiskDiastolic}`
+        );
       }
     }
 

@@ -38,6 +38,6 @@ EXPOSE 3001
 
 # node:20-bookworm-slim tidak punya wget/curl — pakai fetch bawaan Node 20.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://localhost:' + (process.env.PORT || 3001) + '/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["sh", "-c", "npx prisma migrate deploy && npm start"]

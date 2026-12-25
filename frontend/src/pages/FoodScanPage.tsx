@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { authApi } from '../api/auth';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { foodApi, type FoodAnalysis, type FoodVerdict } from '../api/food';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import InfoAlert from '../components/InfoAlert';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -76,9 +77,9 @@ export default function FoodScanPage() {
     window.addEventListener('auth-changed', onAuthChanged);
 
     foodApi
-      .list(8)
+      .list(appConfig.foodHistoryLimit)
       .then((rows) => {
-        if (active) setHistory(rows);
+        if (active) setHistory(rows.slice(0, appConfig.foodHistoryLimit));
       })
       .catch(() => {
         /* riwayat opsional, diamkan bila gagal */
@@ -106,8 +107,8 @@ export default function FoodScanPage() {
       setError('Pilih berkas foto (JPG, PNG, atau WEBP).');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('Ukuran foto maksimal 10 MB.');
+    if (file.size > appConfig.maxUploadSizeMb * 1024 * 1024) {
+      setError(`Ukuran foto maksimal ${appConfig.maxUploadSizeMb} MB.`);
       return;
     }
 
@@ -125,7 +126,7 @@ export default function FoodScanPage() {
     try {
       const analysis = await foodApi.analyze(photo);
       setResult(analysis);
-      setHistory((current) => [analysis, ...current].slice(0, 8));
+      setHistory((current) => [analysis, ...current].slice(0, appConfig.foodHistoryLimit));
     } catch (err: any) {
       setError(
         err?.response?.data?.error?.message ??

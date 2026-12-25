@@ -22,7 +22,7 @@ const app = express();
 // Tanpa ini, express-rate-limit melihat semua pengguna sebagai satu IP dan
 // validasi X-Forwarded-For bisa error. Di lokal tanpa proxy, pengaturan ini
 // tidak mengubah req.ip (tidak ada header XFF).
-app.set('trust proxy', 2);
+app.set('trust proxy', env.trustProxyHops);
 
 // Security middleware
 app.use(helmet());

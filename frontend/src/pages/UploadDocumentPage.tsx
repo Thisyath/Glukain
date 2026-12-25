@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { documentsApi } from '../api/documents';
+import { appConfig } from '../config';
 import PageHeading from '../components/PageHeading';
 import Button from '../components/Button';
 import { Icon, type IconName } from '../components/icons';
 import { fileTypeLabel, formatBytes } from '../lib/format';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
-const MAX_SIZE = 10 * 1024 * 1024;
+const MAX_SIZE = appConfig.maxUploadSizeMb * 1024 * 1024;
 
 const GUIDANCE: Array<{ icon: IconName; title: string; description: string }> = [
   { icon: 'sun', title: 'Cahaya cukup', description: 'Hindari bayangan dan pantulan lampu.' },
@@ -44,7 +45,7 @@ export default function UploadDocumentPage() {
       return;
     }
     if (selectedFile.size > MAX_SIZE) {
-      setError('File terlalu besar. Maksimal 10 MB.');
+      setError(`File terlalu besar. Maksimal ${appConfig.maxUploadSizeMb} MB.`);
       resetFile();
       return;
     }
@@ -120,7 +121,7 @@ export default function UploadDocumentPage() {
           <h2 className="text-[17px] font-bold text-neutral-900">Tambahkan dokumen</h2>
           <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface-50 px-3 py-1.5 text-[12px] font-medium text-neutral-500">
             <Icon name="file-text" size={14} />
-            JPG, PNG, PDF • Maks. 10 MB
+            JPG, PNG, PDF • Maks. {appConfig.maxUploadSizeMb} MB
           </span>
         </div>
 

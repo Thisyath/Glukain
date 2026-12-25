@@ -1,7 +1,8 @@
 import { prisma } from '../lib/prisma';
+import { env } from '../config/env';
 import { aiService } from './ai.service';
 
-const HISTORY_LIMIT = 10;
+const HISTORY_LIMIT = env.chat.historyLimit;
 
 const SYSTEM_PROMPT = [
   'Anda "Asisten Glukain", chatbot edukasi untuk penderita diabetes tipe 2 di Indonesia.',
@@ -174,7 +175,7 @@ export class ChatService {
       try {
         answer = await aiService.generate(
           [{ text: `${SYSTEM_PROMPT}\\n\\nRiwayat percakapan:\\n${transcript}\\n\\nJawab pesan terakhir pengguna.` }],
-          { temperature: 0.5, timeoutMs: 25000 }
+          { temperature: 0.5, timeoutMs: env.ai.timeoutMs }
         );
       } catch (error) {
         console.warn('[CHAT] AI gagal, memakai jawaban cadangan:', (error as Error).message);

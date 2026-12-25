@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/auth';
+import { appConfig } from '../config';
 import AuthLayout, { AuthFooter } from '../components/auth/AuthLayout';
 import FormHeading from '../components/auth/FormHeading';
 import Notice from '../components/auth/Notice';
@@ -53,7 +54,7 @@ export default function ForgotPasswordPage() {
     <AuthLayout>
       <FormHeading
         title="Lupa password?"
-        subtitle="Masukkan email akun Anda. Kami akan mengirim petunjuk pemulihan."
+        subtitle={`Masukkan email akun Anda. Kami akan mengirim kode ${appConfig.emailCodeLength} digit untuk memulihkan akun.`}
       />
 
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
@@ -76,11 +77,11 @@ export default function ForgotPasswordPage() {
         />
 
         <p className="text-[13px] leading-5 text-neutral-500">
-          Tautan reset sekali pakai berlaku 30 menit.
+          Kode reset sekali pakai berlaku {appConfig.emailCodeTtlMinutes} menit.
         </p>
 
         <Button type="submit" loading={isLoading}>
-          Kirim tautan reset
+          Kirim kode reset
         </Button>
 
         <Link
