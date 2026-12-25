@@ -33,6 +33,8 @@ export interface Document {
   uploadedAt: string;
   checkupDate?: string | null;
   originalName: string;
+  /** True untuk dokumen yang dibuat lewat input manual (tanpa berkas). */
+  isManual?: boolean;
   mimeType?: string | null;
   sizeBytes?: number | null;
   errorMessage?: string | null;

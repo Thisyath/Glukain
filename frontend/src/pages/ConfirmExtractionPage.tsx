@@ -74,7 +74,7 @@ const FIELD_ROWS: FieldMeta[][] = [
       key: 'weightKg',
       label: 'Berat badan (kg) — opsional',
       optional: true,
-      help: 'Dari input Anda, bukan hasil asumsi AI.',
+      help: 'Hasil bacaan dokumen (OCR); periksa kembali sebelum menyimpan.',
     },
   ],
 ];
@@ -117,13 +117,22 @@ export default function ConfirmExtractionPage() {
   const populatedRef = useRef(false);
   const userEditedRef = useRef(false);
 
-  // Muat dokumen + nilai hasil ekstraksi. Polling bila ekstraksi belum selesai.
+  // Muat dokumen + nilai hasil ekstraksi. Polling berurutan selama status PROCESSING
+  // agar respons lama tidak menimpa data yang lebih baru.
   useEffect(() => {
     if (!documentId) return;
+
     populatedRef.current = false;
     userEditedRef.current = false;
+    initialRef.current = null;
+    setDoc(null);
+    setValues(EMPTY_FORM);
+    setCheckupDate('');
+    setResult(null);
+    setError('');
+
     let cancelled = false;
-    let interval: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
     const fetchDocument = async () => {
       try {
@@ -177,32 +186,29 @@ export default function ConfirmExtractionPage() {
           setCheckupDate(nextCheckupDate);
         }
 
-        // Hentikan polling bila sudah bukan PROCESSING.
-        if (data.status !== 'PROCESSING' && interval) {
-          clearInterval(interval);
-          interval = null;
+        // Lanjutkan polling hanya selama dokumen masih diproses.
+        if (data.status === 'PROCESSING') {
+          timer = setTimeout(fetchDocument, 2000);
         }
       } catch {
+        if (cancelled) return;
         setError('Gagal memuat dokumen.');
-        if (interval) {
-          clearInterval(interval);
-          interval = null;
-        }
       }
     };
 
     void fetchDocument();
-    interval = setInterval(fetchDocument, 2000);
 
     return () => {
       cancelled = true;
-      if (interval) clearInterval(interval);
+      if (timer) clearTimeout(timer);
     };
   }, [documentId]);
 
   // Pratinjau dokumen sumber (berkas milik pengguna, diambil sebagai blob).
+  // Dokumen input manual tidak punya berkas fisik, jadi tidak perlu diambil.
   useEffect(() => {
-    if (!documentId) return;
+    setFilePreview(null);
+    if (!documentId || !doc || doc.isManual) return;
     let cancelled = false;
 
     void documentsApi
@@ -215,14 +221,16 @@ export default function ConfirmExtractionPage() {
         previewRef.current = preview;
         setFilePreview(preview);
       })
-      .catch(() => setFilePreview(null));
+      .catch(() => {
+        if (!cancelled) setFilePreview(null);
+      });
 
     return () => {
       cancelled = true;
       previewRef.current?.revoke();
       previewRef.current = null;
     };
-  }, [documentId]);
+  }, [documentId, doc?.isManual]);
 
   const openPreview = () => {
     setZoom(1);
@@ -334,6 +342,7 @@ export default function ConfirmExtractionPage() {
   };
 
   const confidence = doc?.extraction?.confidence ?? {};
+  const isManual = Boolean(doc?.isManual);
   const hasExtractedValues = Object.values(values).some((v) => String(v).trim() !== '');
   const confidenceOf = (key: FieldKey): number | undefined => {
     const value = (confidence as Record<string, number>)[key];
@@ -547,14 +556,25 @@ export default function ConfirmExtractionPage() {
         onNavigate={requestNavigate}
       />
       <PageHeading
-        title="Konfirmasi hasil ekstraksi"
-        subtitle="Bandingkan nilai dengan dokumen asli. Perbaiki jika ada yang tidak sesuai sebelum analisis."
+        title={isManual ? 'Input nilai hasil pemeriksaan' : 'Konfirmasi hasil ekstraksi'}
+        subtitle={
+          isManual
+            ? 'Isi nilai hasil pemeriksaan secara manual. Periksa kembali sebelum analisis.'
+            : 'Bandingkan nilai dengan dokumen asli. Perbaiki jika ada yang tidak sesuai sebelum analisis.'
+        }
       />
 
-      <InfoAlert title="Belum ada klasifikasi final">
-        Ini hasil bacaan dokumen, bukan hasil analisis. Nilai kosong boleh dibiarkan; bila tidak
-        cukup data, fase menjadi Belum Dapat Ditentukan.
-      </InfoAlert>
+      {isManual ? (
+        <InfoAlert title="Input manual">
+          Tidak ada dokumen yang diunggah. Isi nilai pemeriksaan yang Anda ketahui; kolom kosong
+          boleh dibiarkan. Bila tidak cukup data, fase menjadi Belum Dapat Ditentukan.
+        </InfoAlert>
+      ) : (
+        <InfoAlert title="Belum ada klasifikasi final">
+          Ini hasil bacaan dokumen, bukan hasil analisis. Nilai kosong boleh dibiarkan; bila tidak
+          cukup data, fase menjadi Belum Dapat Ditentukan.
+        </InfoAlert>
+      )}
 
       {error && (
         <div
@@ -566,61 +586,63 @@ export default function ConfirmExtractionPage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Kolom kiri: dokumen sumber */}
-        <section className="card space-y-4 self-start">
-          <h2 className="text-lg font-semibold text-neutral-900">Dokumen sumber</h2>
+      <div className={isManual ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-2'}>
+        {/* Kolom kiri: dokumen sumber (hanya untuk dokumen yang diunggah) */}
+        {!isManual && (
+          <section className="card space-y-4 self-start">
+            <h2 className="text-lg font-semibold text-neutral-900">Dokumen sumber</h2>
 
-          <div className="flex items-center justify-between">
-            <p className="text-[13px] text-neutral-500">Pratinjau dokumen</p>
-            <button
-              type="button"
-              onClick={openPreview}
-              disabled={!filePreview}
-              title="Perbesar pratinjau"
-              aria-label="Perbesar pratinjau"
-              className="text-neutral-500 transition-colors hover:text-primary-600 disabled:opacity-40"
-            >
-              <Icon name="zoom-in" size={20} />
-            </button>
-          </div>
-
-          {filePreview ? (
-            filePreview.isImage ? (
-              <div className="flex min-h-[420px] items-center justify-center overflow-hidden rounded-md border border-neutral-500/40 bg-surface-50 p-2">
-                <img
-                  src={filePreview.url}
-                  alt={`Dokumen sumber: ${doc.originalName}`}
-                  className="max-h-[70vh] w-full object-contain"
-                />
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-md border border-neutral-500/40">
-                <iframe
-                  src={filePreview.url}
-                  title={doc.originalName}
-                  className="h-[70vh] w-full"
-                />
-              </div>
-            )
-          ) : (
-            <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-md border border-neutral-500/40 p-6 text-center">
-              <Icon name="file-text" size={32} className="text-neutral-500" />
-              <p className="text-[13px] text-neutral-500">Memuat berkas dokumen…</p>
+            <div className="flex items-center justify-between">
+              <p className="text-[13px] text-neutral-500">Pratinjau dokumen</p>
+              <button
+                type="button"
+                onClick={openPreview}
+                disabled={!filePreview}
+                title="Perbesar pratinjau"
+                aria-label="Perbesar pratinjau"
+                className="text-neutral-500 transition-colors hover:text-primary-600 disabled:opacity-40"
+              >
+                <Icon name="zoom-in" size={20} />
+              </button>
             </div>
-          )}
 
-          <Button variant="secondary" icon="maximize-2" onClick={openPreview} disabled={!filePreview}>
-            Perbesar pratinjau
-          </Button>
-        </section>
+            {filePreview ? (
+              filePreview.isImage ? (
+                <div className="flex min-h-[420px] items-center justify-center overflow-hidden rounded-md border border-neutral-500/40 bg-surface-50 p-2">
+                  <img
+                    src={filePreview.url}
+                    alt={`Dokumen sumber: ${doc.originalName}`}
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-md border border-neutral-500/40">
+                  <iframe
+                    src={filePreview.url}
+                    title={doc.originalName}
+                    className="h-[70vh] w-full"
+                  />
+                </div>
+              )
+            ) : (
+              <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-md border border-neutral-500/40 p-6 text-center">
+                <Icon name="file-text" size={32} className="text-neutral-500" />
+                <p className="text-[13px] text-neutral-500">Memuat berkas dokumen…</p>
+              </div>
+            )}
+
+            <Button variant="secondary" icon="maximize-2" onClick={openPreview} disabled={!filePreview}>
+              Perbesar pratinjau
+            </Button>
+          </section>
+        )}
 
         {/* Kolom kanan: nilai yang dapat diedit */}
         <div className="space-y-6">
           <section className="card space-y-4">
             <h2 className="text-lg font-semibold text-neutral-900">Nilai hasil pemeriksaan</h2>
 
-            {!hasExtractedValues && (
+            {!hasExtractedValues && !isManual && (
               <div role="status" className="flex items-start gap-2.5 rounded-control bg-warning-100 p-4 text-[14px] text-neutral-900">
                 <Icon name="triangle-alert" size={18} className="mt-0.5 shrink-0" />
                 <div className="space-y-2">
@@ -676,6 +698,7 @@ export default function ConfirmExtractionPage() {
                         meta={field}
                         value={values[field.key]}
                         onChange={(value) => updateValue(field.key, value)}
+                        isManual={isManual}
                       />
                       <p className="text-[13px] leading-5 text-neutral-900">
                         Keyakinan OCR rendah. Cocokkan dengan baris yang ditandai pada dokumen
@@ -688,6 +711,7 @@ export default function ConfirmExtractionPage() {
                       meta={field}
                       value={values[field.key]}
                       onChange={(value) => updateValue(field.key, value)}
+                      isManual={isManual}
                     />
                   )
                 )}
@@ -789,11 +813,13 @@ function ValueInput({
   meta,
   value,
   onChange,
+  isManual = false,
   hint,
 }: {
   meta: FieldMeta;
   value: string;
   onChange: (value: string) => void;
+  isManual?: boolean;
   hint?: string;
 }) {
   return (
@@ -811,11 +837,13 @@ function ValueInput({
         step={meta.integer ? 1 : 'any'}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Belum terbaca — opsional"
+        placeholder={isManual ? 'Kosongkan bila tidak diukur' : 'Belum terbaca — opsional'}
         className="min-h-[48px] w-full rounded-control border border-neutral-500/50 bg-white px-4 py-3 text-base text-neutral-900 outline-none placeholder:text-neutral-500/60 focus:border-primary-600 focus:ring-2 focus:ring-primary-600/40"
       />
       {hint && <p className="text-[13px] leading-5 text-neutral-500">{hint}</p>}
-      {meta.help && <p className="text-[13px] leading-5 text-neutral-500">{meta.help}</p>}
+      {meta.help && !isManual && (
+        <p className="text-[13px] leading-5 text-neutral-500">{meta.help}</p>
+      )}
     </div>
   );
 }

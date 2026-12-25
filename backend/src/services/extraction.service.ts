@@ -288,6 +288,7 @@ export class ExtractionService {
       id: doc.id,
       status: doc.status,
       originalName: doc.originalName,
+      isManual: doc.filePath === 'manual',
       mimeType: doc.mimeType,
       sizeBytes: doc.sizeBytes,
       errorMessage: doc.errorMessage,
