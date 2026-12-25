@@ -1,23 +1,36 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import { authJwt } from '../middlewares/authJwt';
 import { requirePatient } from '../middlewares/requirePatient';
 import { paymentService } from '../services/payment.service';
 import { env } from '../config/env';
-import { prisma } from '../lib/prisma';
 
 const router = Router();
+
+// Batasi percobaan checkout per pengguna agar tidak spam transaksi.
+const checkoutLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id ?? 'anonymous',
+  message: {
+    error: {
+      code: 'CHECKOUT_RATE_LIMITED',
+      message: 'Terlalu banyak percobaan pembayaran. Coba lagi dalam 1 menit.',
+    },
+  },
+});
 
 const checkoutSchema = z.object({
   amount: z.number().int().positive().default(49000),
 });
 
-router.post('/checkout', authJwt, requirePatient, async (req, res, next) => {
+router.post('/checkout', authJwt, requirePatient, checkoutLimiter, async (req, res, next) => {
   try {
     const { amount } = checkoutSchema.parse(req.body ?? {});
-    const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Pengguna tidak ditemukan' } });
-
+    const user = req.user!;
     const result = await paymentService.createCheckout({
       userId: user.id,
       userName: user.name,

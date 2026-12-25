@@ -34,7 +34,7 @@ function App() {
     <Routes>
       {/* Public routes */}
       <Route path="/" element={<LandingPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/register" element={user ? <Navigate to={user.role === 'ADMIN' ? '/admin/users' : '/dashboard'} /> : <RegisterPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />

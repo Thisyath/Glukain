@@ -124,7 +124,12 @@ export default function ProfilePage() {
     setConfirmLogout(false);
     try {
       await authApi.logout();
+    } catch {
+      // Tetap arahkan ke login; sesi lokal dibersihkan di bawah.
     } finally {
+      // Samakan dengan WebHeader: sesi lokal selalu dibersihkan walau API gagal.
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('user');
       navigate('/login', { replace: true });
     }
   };

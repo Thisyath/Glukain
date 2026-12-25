@@ -308,12 +308,17 @@ model Subscription {
   amount               Int
   status               SubscriptionStatus @default(PENDING)
   midtransTransactionId String?          @db.VarChar(255)
+  snapToken            String?           @db.Text
+  redirectUrl          String?           @db.Text
+  expiresAt            DateTime?
   paidAt               DateTime?
   activeUntil          DateTime?
   createdAt            DateTime          @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
   @@map("subscriptions")
 }
 

@@ -4,6 +4,7 @@ export interface CheckoutResult {
   orderId: string;
   token: string;
   redirectUrl: string;
+  reused?: boolean;
 }
 
 export interface SubscriptionStatus {
@@ -13,6 +14,13 @@ export interface SubscriptionStatus {
   status: string;
   paidAt: string | null;
   activeUntil: string | null;
+  expiresAt: string | null;
+}
+
+export interface PaymentVerifyResult {
+  orderId: string;
+  status: string;
+  transactionStatus?: string;
 }
 
 export interface PaymentConfig {
@@ -33,7 +41,8 @@ export const paymentsApi = {
     const { data: response } = await api.get('/payments/status');
     return response.data ?? null;
   },
-  verify: async (orderId: string): Promise<void> => {
-    await api.post('/payments/verify', { orderId });
+  verify: async (orderId: string): Promise<PaymentVerifyResult> => {
+    const { data: response } = await api.post('/payments/verify', { orderId });
+    return response.data;
   },
 };
