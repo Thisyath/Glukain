@@ -54,7 +54,7 @@ router.post('/notification', async (req, res, next) => {
   }
 });
 
-router.get('/config', (req, res) => {
+router.get('/config', (_req, res) => {
   res.json({
     data: {
       clientKey: env.midtrans.clientKey,

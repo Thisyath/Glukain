@@ -22,42 +22,6 @@ function getTransporter(): Transporter {
   return transporter;
 }
 
-function layout(title: string, body: string, buttonText: string, link: string): string {
-  return `<!doctype html>
-<html lang="id">
-  <body style="margin:0;padding:24px;background:#F3F5FC;font-family:Arial,Helvetica,sans-serif;color:#1E1B4B">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#FFFFFF;border-radius:16px;padding:32px">
-            <tr>
-              <td style="font-size:20px;font-weight:800;color:#4338CA;padding-bottom:16px">glukain</td>
-            </tr>
-            <tr>
-              <td style="font-size:20px;font-weight:700;padding-bottom:12px">${title}</td>
-            </tr>
-            <tr>
-              <td style="font-size:15px;line-height:24px;color:#475569;padding-bottom:24px">${body}</td>
-            </tr>
-            <tr>
-              <td style="padding-bottom:24px">
-                <a href="${link}" style="display:inline-block;background:#4338CA;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:15px;padding:14px 24px;border-radius:12px">${buttonText}</a>
-              </td>
-            </tr>
-            <tr>
-              <td style="font-size:13px;line-height:20px;color:#64748B">
-                Bila tombol tidak berfungsi, buka tautan ini:<br />
-                <a href="${link}" style="color:#4338CA;word-break:break-all">${link}</a>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
-}
-
 function layoutCode(title: string, body: string, code: string, validity: string): string {
   return `<!doctype html>
 <html lang="id">

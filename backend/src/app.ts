@@ -29,7 +29,7 @@ app.use(cookieParser());
 app.use(apiLimiter);
 
 // Health check
-app.get('/health', (req, res) => {
+app.get('/health', (_req, res) => {
   res.json({ status: 'ok', db: 'up', timestamp: new Date().toISOString() });
 });
 
@@ -46,7 +46,7 @@ app.use('/api/v1/payments', paymentsRoutes);
 app.use('/api/v1', dashboardRoutes); // /recommendations, /alerts, /history
 
 // Error handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   // Batas ukuran file dari multer -> 413 (bukan 500)
   if (err?.name === 'MulterError') {
     const maxSizeMb = Math.round(env.upload.maxSize / (1024 * 1024));
