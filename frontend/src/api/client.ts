@@ -24,7 +24,11 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // 401 dari login berarti kredensial salah, dan dari refresh berarti sesi habis:
+    // keduanya tidak boleh memicu refresh lagi (jika tidak, request berulang terus).
+    const isAuthAttempt = ['/auth/login', '/auth/refresh'].includes(originalRequest.url);
+
+    if (error.response?.status === 401 && !originalRequest._retry && !isAuthAttempt) {
       originalRequest._retry = true;
 
       try {
