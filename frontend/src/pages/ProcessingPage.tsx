@@ -20,6 +20,7 @@ export default function ProcessingPage() {
   const navigate = useNavigate();
   const [doc, setDoc] = useState<Document | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPolling = useCallback(() => {
@@ -29,30 +30,61 @@ export default function ProcessingPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!documentId) return;
-
-    const poll = async () => {
+  // Polling dipakai bersama oleh pemuatan awal dan "Coba lagi" (satu tempat).
+  // 404 (dokumen tidak ada/bukan milik pengguna) menghentikan polling dan
+  // menampilkan pesan jelas, bukan spinner tanpa akhir.
+  const startPolling = useCallback(() => {
+    if (!documentId || intervalRef.current) return;
+    intervalRef.current = setInterval(async () => {
       try {
         const data = await documentsApi.get(documentId);
         setDoc(data);
-
         if (data.status === 'EXTRACTED' || data.status === 'CONFIRMED') {
           stopPolling();
           setTimeout(() => navigate(`/confirm/${documentId}`), 400);
         } else if (data.status === 'FAILED' || data.status === 'UNRECOGNIZED') {
           stopPolling();
         }
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.response?.status === 404) {
+          stopPolling();
+          setNotFound(true);
+        }
+      }
+    }, 2000);
+  }, [documentId, navigate, stopPolling]);
+
+  useEffect(() => {
+    if (!documentId) return;
+    setNotFound(false);
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const data = await documentsApi.get(documentId);
+        if (cancelled) return;
+        setDoc(data);
+        if (data.status === 'EXTRACTED' || data.status === 'CONFIRMED') {
+          setTimeout(() => navigate(`/confirm/${documentId}`), 400);
+          return;
+        }
+        if (data.status === 'FAILED' || data.status === 'UNRECOGNIZED') return;
+      } catch (err: any) {
+        if (cancelled) return;
+        if (err?.response?.status === 404) {
+          setNotFound(true);
+          return;
+        }
         console.error(err);
       }
+      if (!cancelled) startPolling();
+    })();
+
+    return () => {
+      cancelled = true;
+      stopPolling();
     };
-
-    void poll();
-    intervalRef.current = setInterval(poll, 2000);
-
-    return stopPolling;
-  }, [documentId, navigate, stopPolling]);
+  }, [documentId, navigate, startPolling, stopPolling]);
 
   const handleRetry = async () => {
     if (!documentId) return;
@@ -60,23 +92,31 @@ export default function ProcessingPage() {
     try {
       await documentsApi.retry(documentId);
       setDoc((current) => (current ? { ...current, status: 'PROCESSING' } : current));
-      stopPolling();
-      intervalRef.current = setInterval(async () => {
-        const data = await documentsApi.get(documentId);
-        setDoc(data);
-        if (data.status === 'EXTRACTED' || data.status === 'CONFIRMED') {
-          stopPolling();
-          setTimeout(() => navigate(`/confirm/${documentId}`), 400);
-        } else if (data.status === 'FAILED' || data.status === 'UNRECOGNIZED') {
-          stopPolling();
-        }
-      }, 2000);
+      startPolling();
     } catch (err: any) {
       console.error(err);
     } finally {
       setIsRetrying(false);
     }
   };
+
+  if (notFound) {
+    return (
+      <div className="space-y-6">
+        <PageBreadcrumb
+          backTo="/upload"
+          crumbs={[{ label: 'Beranda', to: '/dashboard' }, { label: 'Unggah', to: '/upload' }, { label: 'Pemrosesan Dokumen' }]}
+        />
+        <PageHeading
+          title="Dokumen tidak ditemukan"
+          subtitle="Dokumen ini tidak ada, bukan milik akun Anda, atau tautannya tidak valid."
+        />
+        <Button variant="secondary" onClick={() => navigate('/upload')}>
+          Kembali ke unggah
+        </Button>
+      </div>
+    );
+  }
 
   if (!doc) {
     return (

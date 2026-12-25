@@ -39,6 +39,7 @@ const BREADCRUMBS: Array<[string, string]> = [
   ['/chat', 'Chatbot'],
   ['/profile', 'Profil'],
   ['/notifications', 'Notifikasi'],
+  ['/premium', 'Premium'],
   ['/admin', 'Admin'],
   ['/recommendations', 'Rekomendasi'],
 ];
@@ -49,4 +50,20 @@ export function breadcrumbFor(pathname: string): string {
     ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
   return match ? match[1] : 'Beranda';
+}
+
+/** Sub-rute yang secara alur merupakan bagian dari menu tertentu. */
+const SUB_ROUTE_PARENTS: Record<string, string[]> = {
+  '/upload': ['/processing', '/confirm'],
+};
+
+/**
+ * Status aktif menu untuk item sidebar/bottom-nav.
+ * Selain cocokkan exact/prefix, sub-rute alur unggah (/processing, /confirm)
+ * tetap menyorot menu "Unggah".
+ */
+export function isMenuActive(to: string, pathname: string): boolean {
+  if (pathname === to || pathname.startsWith(`${to}/`)) return true;
+  const subs = SUB_ROUTE_PARENTS[to];
+  return Boolean(subs?.some((sub) => pathname === sub || pathname.startsWith(`${sub}/`)));
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { NAV_ITEMS, ADMIN_NAV_ITEMS } from '../navigation';
+import { NavLink, useLocation } from 'react-router-dom';
+import { NAV_ITEMS, ADMIN_NAV_ITEMS, isMenuActive } from '../navigation';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { Icon } from './icons';
 import BrandMark from './assets/BrandMark';
@@ -9,6 +9,7 @@ export default function NavigationSidebar() {
   const user = useCurrentUser();
   const isAdmin = user?.role === 'ADMIN';
   const items = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
+  const { pathname } = useLocation();
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -69,15 +70,13 @@ export default function NavigationSidebar() {
             key={item.to}
             to={item.to}
             title={collapsed ? item.label : undefined}
-            className={({ isActive }) =>
-              `flex min-h-[44px] items-center gap-3 rounded-control px-3 text-[15px] transition-colors ${
-                collapsed ? 'justify-center px-0' : ''
-              } ${
-                isActive
-                  ? 'bg-primary-600/10 font-semibold text-primary-600'
-                  : 'font-medium text-neutral-500 hover:bg-surface-50 hover:text-neutral-900'
-              }`
-            }
+            className={`flex min-h-[44px] items-center gap-3 rounded-control px-3 text-[15px] transition-colors ${
+              collapsed ? 'justify-center px-0' : ''
+            } ${
+              isMenuActive(item.to, pathname)
+                ? 'bg-primary-600/10 font-semibold text-primary-600'
+                : 'font-medium text-neutral-500 hover:bg-surface-50 hover:text-neutral-900'
+            }`}
           >
             <span className="relative shrink-0">
               <Icon name={item.icon} size={20} />
