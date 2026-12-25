@@ -19,6 +19,11 @@ export const env = {
     model: process.env.AI_MODEL || 'gemini-1.5-flash',
     baseUrl: process.env.AI_BASE_URL || '',
   },
+  // Brevo (HTTPS API). Dipakai bila diisi; SMTP diblokir Railway di bawah paket Pro.
+  brevo: {
+    apiKey: process.env.BREVO_API_KEY || '',
+    from: process.env.EMAIL_FROM || '',
+  },
   smtp: {
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
     port: parseInt(process.env.SMTP_PORT || '587'),
