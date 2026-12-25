@@ -6,6 +6,7 @@ import FormHeading from '../components/auth/FormHeading';
 import Notice from '../components/auth/Notice';
 import TextField from '../components/auth/TextField';
 import Button from '../components/Button';
+import { useResendCountdown } from '../hooks/useResendCountdown';
 
 const RESEND_SECONDS = 60;
 
@@ -23,7 +24,7 @@ export default function ResetPasswordPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const { secondsLeft, start: startCountdown } = useResendCountdown(RESEND_SECONDS);
   const [isResending, setIsResending] = useState(false);
 
   const handleVerifyCode = async (event: React.FormEvent) => {
@@ -105,16 +106,7 @@ export default function ResetPasswordPage() {
     try {
       await authApi.forgotPassword(email.trim());
       setMessage('Kode baru dikirim ke email Anda.');
-      setSecondsLeft(RESEND_SECONDS);
-      const timer = setInterval(() => {
-        setSecondsLeft((value) => {
-          if (value <= 1) {
-            clearInterval(timer);
-            return 0;
-          }
-          return value - 1;
-        });
-      }, 1000);
+      startCountdown();
     } catch {
       setError('Gagal mengirim ulang kode.');
     } finally {
