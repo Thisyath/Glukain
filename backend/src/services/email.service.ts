@@ -1,4 +1,4 @@
-import nodemailer, { type Transporter } from 'nodemailer';
+import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
 import { env } from '../config/env';
 
 /**
@@ -17,6 +17,11 @@ function getTransporter(): Transporter {
       port: env.smtp.port,
       secure: env.smtp.port === 465,
       auth: { user: env.smtp.user, pass: env.smtp.pass },
+      // Harus lebih pendek dari timeout 10 detik di frontend.
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 8000,
+      dnsTimeout: 5000,
     });
   }
   return transporter;
@@ -57,6 +62,17 @@ function layoutCode(title: string, body: string, code: string, validity: string)
 </html>`;
 }
 
+/** Kegagalan kirim tidak boleh menggagalkan request; pengguna bisa minta kirim ulang. */
+async function deliver(message: SendMailOptions): Promise<{ sent: boolean }> {
+  try {
+    await getTransporter().sendMail(message);
+    return { sent: true };
+  } catch (error) {
+    console.error('[EMAIL] Gagal mengirim email:', (error as Error).message);
+    return { sent: false };
+  }
+}
+
 export const emailService = {
   enabled,
 
@@ -67,15 +83,13 @@ export const emailService = {
       return { sent: false };
     }
 
-    await getTransporter().sendMail({
+    return deliver({
       from: `"Glukain" <${env.smtp.user}>`,
       to,
       subject: 'Kode verifikasi email Glukain',
       text: `Halo ${name},\n\nKode verifikasi Anda: ${code}\n\nKode berlaku 10 menit dan hanya bisa dipakai sekali.`,
       html: layoutCode(`Halo ${name},`, 'Masukkan kode berikut untuk mengaktifkan akun Anda. Setelah itu Anda langsung masuk ke beranda.', code, '10 menit'),
     });
-
-    return { sent: true };
   },
 
   async sendPasswordReset(to: string, name: string, code: string): Promise<{ sent: boolean }> {
@@ -85,14 +99,12 @@ export const emailService = {
       return { sent: false };
     }
 
-    await getTransporter().sendMail({
+    return deliver({
       from: `"Glukain" <${env.smtp.user}>`,
       to,
       subject: 'Kode atur ulang kata sandi Glukain',
       text: `Halo ${name},\n\nKode atur ulang kata sandi Anda: ${code}\n\nKode berlaku 10 menit dan hanya bisa dipakai sekali.`,
       html: layoutCode(`Halo ${name},`, 'Masukkan kode berikut untuk membuat kata sandi baru.', code, '10 menit'),
     });
-
-    return { sent: true };
   },
 };

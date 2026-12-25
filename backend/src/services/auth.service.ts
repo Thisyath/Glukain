@@ -49,8 +49,7 @@ export class AuthService {
 
     const code = await this.createEmailToken(user.id, 'VERIFY', 10);
 
-    const mail = await emailService.sendVerification(user.email, user.name, code);
-    if (!mail.sent) console.log(`[DEV] Verification code: ${code}`);
+    await emailService.sendVerification(user.email, user.name, code);
 
     return { userId: user.id, message: 'Kode verifikasi dikirim ke email' };
   }
@@ -248,8 +247,7 @@ export class AuthService {
 
     const code = await this.createEmailToken(user.id, 'RESET', 10);
 
-    const mail = await emailService.sendPasswordReset(user.email, user.name, code);
-    if (!mail.sent) console.log(`[DEV] Reset code: ${code}`);
+    await emailService.sendPasswordReset(user.email, user.name, code);
 
     return { message: 'Jika email terdaftar, tautan dikirim' };
   }
@@ -271,8 +269,7 @@ export class AuthService {
 
     const code = await this.createEmailToken(user.id, 'VERIFY', 10);
 
-    const mail = await emailService.sendVerification(user.email, user.name, code);
-    if (!mail.sent) console.log(`[DEV] Verification code: ${code}`);
+    await emailService.sendVerification(user.email, user.name, code);
 
     return neutral;
   }
