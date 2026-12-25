@@ -18,6 +18,12 @@ import paymentsRoutes from './routes/payments.routes';
 
 const app = express();
 
+// Di belakang proxy produksi (Railway edge -> nginx -> backend = 2 hop).
+// Tanpa ini, express-rate-limit melihat semua pengguna sebagai satu IP dan
+// validasi X-Forwarded-For bisa error. Di lokal tanpa proxy, pengaturan ini
+// tidak mengubah req.ip (tidak ada header XFF).
+app.set('trust proxy', 2);
+
 // Security middleware
 app.use(helmet());
 app.use(cors({
