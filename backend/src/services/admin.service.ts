@@ -2,7 +2,6 @@ import { prisma } from '../lib/prisma';
 import { emailService } from './email.service';
 import { env } from '../config/env';
 import { authService } from './auth.service';
-import { addMinutes } from '../utils/time';
 
 function audit(data: {
   actorId: string;
@@ -77,25 +76,49 @@ export class AdminService {
       prisma.user.count({ where }),
     ]);
 
-    const items = await Promise.all(
-      users.map(async (u) => {
-        const [lastLoginAt, sub, docCount] = await Promise.all([
-          this.lastLoginAt(u.id),
-          this.subscriptionStatus(u.id),
-          this.documentCount(u.id),
-        ]);
-        return {
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          emailVerifiedAt: u.emailVerifiedAt,
-          createdAt: u.createdAt,
-          lastLoginAt,
-          documentCount: docCount,
-          subscriptionStatus: sub.status,
-        };
-      })
-    );
+    // Query batch alih-alih 3 query per user (N+1); bentuk respons tetap identik.
+    const userIds = users.map((u) => u.id);
+    const [loginLogs, subs, docCounts] = await Promise.all([
+      prisma.auditLog.findMany({
+        where: { userId: { in: userIds }, action: 'LOGIN' },
+        orderBy: { createdAt: 'desc' },
+        select: { userId: true, createdAt: true },
+      }),
+      prisma.subscription.findMany({
+        where: { userId: { in: userIds } },
+        orderBy: { createdAt: 'desc' },
+        select: { userId: true, status: true },
+      }),
+      prisma.medicalDocument.groupBy({
+        by: ['userId'],
+        where: { userId: { in: userIds } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const lastLoginByUser = new Map<string, string>();
+    for (const log of loginLogs) {
+      if (log.userId && !lastLoginByUser.has(log.userId)) {
+        lastLoginByUser.set(log.userId, log.createdAt.toISOString());
+      }
+    }
+    const subByUser = new Map<string, string>();
+    for (const sub of subs) {
+      if (!subByUser.has(sub.userId)) subByUser.set(sub.userId, sub.status);
+    }
+    const docCountByUser = new Map<string, number>();
+    for (const c of docCounts) docCountByUser.set(c.userId, c._count._all);
+
+    const items = users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      emailVerifiedAt: u.emailVerifiedAt,
+      createdAt: u.createdAt,
+      lastLoginAt: lastLoginByUser.get(u.id) ?? null,
+      documentCount: docCountByUser.get(u.id) ?? 0,
+      subscriptionStatus: subByUser.get(u.id) ?? 'FREE',
+    }));
 
     return { items, page, limit, total };
   }
