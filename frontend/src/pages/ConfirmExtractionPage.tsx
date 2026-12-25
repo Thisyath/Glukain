@@ -190,9 +190,9 @@ export default function ConfirmExtractionPage() {
         if (data.status === 'PROCESSING') {
           timer = setTimeout(fetchDocument, 2000);
         }
-      } catch {
+      } catch (err: any) {
         if (cancelled) return;
-        setError('Gagal memuat dokumen.');
+        setError(err?.response?.data?.error?.message || 'Gagal memuat dokumen.');
       }
     };
 
@@ -354,6 +354,32 @@ export default function ConfirmExtractionPage() {
   };
 
   if (!doc) {
+    // Gagal memuat (mis. id tidak valid/bukan milik pengguna): tampilkan pesan jelas,
+    // jangan biarkan pengguna menunggu spinner tanpa akhir.
+    if (error) {
+      return (
+        <>
+          <PageBreadcrumb
+            backTo="/upload"
+            crumbs={[
+              { label: 'Beranda', to: '/dashboard' },
+              { label: 'Unggah', to: '/upload' },
+              { label: 'Konfirmasi Hasil' },
+            ]}
+          />
+          <PageHeading
+            title="Dokumen tidak dapat dimuat"
+            subtitle="Dokumen ini tidak ada, bukan milik akun Anda, atau tautannya tidak valid."
+          />
+          <div className="card space-y-4">
+            <p className="text-[14px] text-danger-600">{error}</p>
+            <Button variant="secondary" onClick={() => navigate('/upload')}>
+              Kembali ke unggah
+            </Button>
+          </div>
+        </>
+      );
+    }
     return (
       <>
         <PageHeading
