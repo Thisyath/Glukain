@@ -235,7 +235,7 @@ Karena proyek masih dalam pengembangan, satu hal sengaja berperilaku "sementara"
 
 - **Email belum dikirim.** Tautan verifikasi dan reset password dicetak di **terminal backend** (tanpa Docker) atau **log container** (Docker), bukan dikirim lewat email. Isi `SMTP_USER` dan `SMTP_PASS` agar benar-benar terkirim.
 
-Pembacaan dokumen (OCR) memakai **Google Gemini**; isi `AI_API_KEY` di `backend/.env` agar berjalan. Tanpa kunci, unggahan dokumen akan gagal dibaca (lihat [Catatan mode pengembangan](#catatan-mode-pengembangan)).
+Pembacaan dokumen (OCR) memakai **Groq** (provider OpenAI-compatible; set `AI_PROVIDER=groq`, `AI_API_KEY`, dan `AI_MODEL` — lihat `backend/.env.example`); isi `AI_API_KEY` di `backend/.env` agar berjalan. Tanpa kunci, unggahan dokumen akan gagal dibaca (lihat [Catatan mode pengembangan](#catatan-mode-pengembangan)).
 
 ## Opsi 1 — Tanpa Docker
 
@@ -322,7 +322,7 @@ Frontend otomatis meneruskan permintaan `/api` ke `http://localhost:3001` (lihat
 5. **Beranda** menampilkan keadaan kosong ("belum ada laporan kesehatan") — ini benar untuk akun baru.
 6. Buka **Unggah**, pilih berkas JPG/PNG/PDF (maks. 10 MB), isi tanggal pemeriksaan bila perlu.
 7. Halaman proses berjalan ± 3 detik, lalu berpindah ke halaman konfirmasi.
-8. Di halaman konfirmasi: periksa nilai hasil bacaan (nilai ekstraksi dari Gemini, beserta tingkat keyakinan per field) — dan ubah satu nilai untuk memperlihatkan bahwa pasien bisa mengoreksi.
+8. Di halaman konfirmasi: periksa nilai hasil bacaan (nilai ekstraksi AI/Groq, beserta tingkat keyakinan per field) — dan ubah satu nilai untuk memperlihatkan bahwa pasien bisa mengoreksi.
 9. Klik **Konfirmasi** → muncul fase beserta rekomendasi diet, aktivitas, dan catatan obat.
 10. Kembali ke **Beranda** → fase terbaru, grafik, dan ringkasan nilai sudah terisi.
 11. Opsional: peragakan **Lupa password** — tautan `[DEV] Reset link: …` muncul di terminal.

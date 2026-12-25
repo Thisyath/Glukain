@@ -27,8 +27,18 @@ services:
       JWT_ACCESS_TTL: 900
       REFRESH_TTL_DAYS: 7
       FRONTEND_ORIGIN: http://localhost:8080
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 3001
+      # AI (Groq/OpenAI-compatible) — kosong = fitur AI nonaktif (perilaku lama).
+      # Isi dari shell (mis..backend/.env) untuk pengujian mode produksi-like.
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      # Midtrans — kosong = endpoint checkout membalas 503 PAYMENT_NOT_CONFIGURED.
+      MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-}
+      MIDTRANS_CLIENT_KEY: ${MIDTRANS_CLIENT_KEY:-}
+      MIDTRANS_IS_PRODUCTION: ${MIDTRANS_IS_PRODUCTION:-}
     volumes:
       - ./backend/uploads:/app/uploads
     ports:
