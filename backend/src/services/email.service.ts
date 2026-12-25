@@ -1,12 +1,13 @@
-import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env';
 
 /**
- * Pengiriman email lewat SMTP (Nodemailer).
- * Bila SMTP_USER/SMTP_PASS kosong, email tidak dikirim dan isinya dicetak
+ * Pengiriman email lewat Brevo (HTTPS API) bila BREVO_API_KEY dan EMAIL_FROM diisi,
+ * selain itu lewat SMTP (Nodemailer). Bila keduanya kosong, email tidak dikirim dan isinya dicetak
  * ke konsol server supaya alur verifikasi tetap bisa diuji di lokal.
  */
-const enabled = Boolean(env.smtp.user && env.smtp.pass);
+const useBrevo = Boolean(env.brevo.apiKey && env.brevo.from);
+const enabled = useBrevo || Boolean(env.smtp.user && env.smtp.pass);
 
 let transporter: Transporter | null = null;
 
@@ -62,10 +63,32 @@ function layoutCode(title: string, body: string, code: string, validity: string)
 </html>`;
 }
 
+type Message = { to: string; subject: string; text: string; html: string };
+
+async function sendViaBrevo({ to, subject, text, html }: Message): Promise<void> {
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.brevo.apiKey, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sender: { name: 'Glukain', email: env.brevo.from },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    // Harus lebih pendek dari timeout 10 detik di frontend.
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    throw new Error(`Brevo ${response.status}: ${await response.text()}`);
+  }
+}
+
 /** Kegagalan kirim tidak boleh menggagalkan request; pengguna bisa minta kirim ulang. */
-async function deliver(message: SendMailOptions): Promise<{ sent: boolean }> {
+async function deliver(message: Message): Promise<{ sent: boolean }> {
   try {
-    await getTransporter().sendMail(message);
+    if (useBrevo) await sendViaBrevo(message);
+    else await getTransporter().sendMail({ from: `"Glukain" <${env.smtp.user}>`, ...message });
     return { sent: true };
   } catch (error) {
     console.error('[EMAIL] Gagal mengirim email:', (error as Error).message);
@@ -78,13 +101,12 @@ export const emailService = {
 
   async sendVerification(to: string, name: string, code: string): Promise<{ sent: boolean }> {
     if (!enabled) {
-      console.log(`[DEV] Email tidak dikirim (SMTP kosong). Tujuan: ${to}`);
+      console.log(`[DEV] Email tidak dikirim (layanan email belum diatur). Tujuan: ${to}`);
       console.log(`[DEV] Verification code: ${code}`);
       return { sent: false };
     }
 
     return deliver({
-      from: `"Glukain" <${env.smtp.user}>`,
       to,
       subject: 'Kode verifikasi email Glukain',
       text: `Halo ${name},\n\nKode verifikasi Anda: ${code}\n\nKode berlaku 10 menit dan hanya bisa dipakai sekali.`,
@@ -94,13 +116,12 @@ export const emailService = {
 
   async sendPasswordReset(to: string, name: string, code: string): Promise<{ sent: boolean }> {
     if (!enabled) {
-      console.log(`[DEV] Email tidak dikirim (SMTP kosong). Tujuan: ${to}`);
+      console.log(`[DEV] Email tidak dikirim (layanan email belum diatur). Tujuan: ${to}`);
       console.log(`[DEV] Reset code: ${code}`);
       return { sent: false };
     }
 
     return deliver({
-      from: `"Glukain" <${env.smtp.user}>`,
       to,
       subject: 'Kode atur ulang kata sandi Glukain',
       text: `Halo ${name},\n\nKode atur ulang kata sandi Anda: ${code}\n\nKode berlaku 10 menit dan hanya bisa dipakai sekali.`,
